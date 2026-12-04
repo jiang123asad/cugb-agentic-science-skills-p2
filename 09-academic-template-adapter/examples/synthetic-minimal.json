@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.0",
+  "case_id": "synthetic-template-adapter-minimal-001",
+  "synthetic": true,
+  "official_case": false,
+  "example_status": "INTERFACE ONLY: replace the placeholder template path, hash, and actual layout name before validation; the zero hash is deliberately not a real file hash.",
+  "mode": "create",
+  "template": {
+    "path": "REPLACE_WITH_ACTUAL_TEMPLATE.pptx",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "sources": [
+    {
+      "id": "toy",
+      "path": "synthetic-source.md",
+      "kind": "md",
+      "note": "Synthetic non-official toy text bundled beside this plan; never use it as case evidence."
+    }
+  ],
+  "typography": {
+    "title_pt": 28,
+    "subtitle_pt": 20,
+    "body_pt": 18,
+    "caption_pt": 12,
+    "footer_pt": 10
+  },
+  "constraints": {
+    "min_title_pt": 20,
+    "min_body_pt": 14,
+    "max_bullets_per_slide": 8,
+    "forbid_autofit_shrink": true
+  },
+  "expected": {
+    "final_slide_count": 1
+  },
+  "layout_map": [
+    {
+      "slide_id": "toy-01",
+      "layout": {
+        "name": "REPLACE_WITH_ACTUAL_LAYOUT_NAME"
+      },
+      "reason": "A real title-plus-body layout must be selected from the inspected template; this placeholder documents the intended content role, not an existing layout."
+    }
+  ],
+  "slides": [
+    {
+      "slide_id": "toy-01",
+      "action": "create",
+      "role": "content",
+      "layout": {
+        "name": "REPLACE_WITH_ACTUAL_LAYOUT_NAME"
+      },
+      "title": {
+        "text": "Synthetic toy method",
+        "evidence_ids": ["toy-method"]
+      },
+      "bullets": [
+        {
+          "text": "The synthetic adapter maps every source slide onto an existing template layout.",
+          "level": 0,
+          "evidence_ids": ["toy-method"]
+        },
+        {
+          "text": "The toy method uses 7.5 mM of an imaginary buffer.",
+          "level": 0,
+          "evidence_ids": ["toy-method"]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "toy-method",
+          "source_id": "toy",
+          "locator": {
+            "lines": "4-5",
+            "section": "1 Toy method"
+          },
+          "source_text": "The synthetic adapter maps every source slide onto an existing template layout. The toy method uses 7.5 mM of an imaginary buffer.",
+          "strength": "direct"
+        }
+      ],
+      "notes": "Synthetic interface example only; no scientific or official claim is made."
+    }
+  ],
+  "conflicts": []
+}

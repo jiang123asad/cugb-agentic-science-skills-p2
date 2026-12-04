@@ -1,0 +1,31 @@
+{
+  "case_id": "synthetic-audience-talk-001",
+  "synthetic": true,
+  "official_case": false,
+  "output_contract": {
+    "pptx": {
+      "type": "path",
+      "description": "Editable synthetic audience-centered presentation"
+    },
+    "pdf": {
+      "type": "path",
+      "description": "PDF rendered from the final PPTX"
+    },
+    "previews": {
+      "type": "list[path]",
+      "description": "One PNG preview per rendered PDF page"
+    },
+    "evidence_map": {
+      "type": "path",
+      "description": "Goal, audience, narrative, slide-level evidence, and locator map"
+    },
+    "qa_map": {
+      "type": "path",
+      "description": "Source-bound anticipated questions, answers, and backup-slide pointers"
+    },
+    "structural_audit": {
+      "type": "path",
+      "description": "Technical template, notes, evidence visibility, font, bounds, and image audit"
+    }
+  }
+}

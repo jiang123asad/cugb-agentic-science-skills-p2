@@ -1,0 +1,268 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/academic-template-adapter/adaptation_plan.schema.json",
+  "title": "Academic template adapter plan",
+  "description": "Interface schema for actual template-based creation or whole-deck adaptation. A schema-valid plan still needs actual files, hashes, layouts, evidence verification, and rendered review.",
+  "type": "object",
+  "required": ["schema_version", "case_id", "mode", "template", "sources", "layout_map", "slides", "expected"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "case_id": {"type": "string", "minLength": 1},
+    "synthetic": {"type": "boolean"},
+    "official_case": {"type": "boolean"},
+    "mode": {"enum": ["create", "adapt"]},
+    "template": {"$ref": "#/$defs/fileBinding"},
+    "starting_deck": {"$ref": "#/$defs/fileBinding"},
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "path", "kind"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "path": {"type": "string", "minLength": 1},
+          "kind": {"enum": ["md", "txt", "csv", "tsv", "json", "html", "xml", "yaml", "yml", "tex", "rst", "pdf"]},
+          "sha256": {"$ref": "#/$defs/sha256"},
+          "note": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "typography": {
+      "type": "object",
+      "properties": {
+        "title_pt": {"type": "number", "exclusiveMinimum": 0},
+        "subtitle_pt": {"type": "number", "exclusiveMinimum": 0},
+        "body_pt": {"type": "number", "exclusiveMinimum": 0},
+        "caption_pt": {"type": "number", "exclusiveMinimum": 0},
+        "footer_pt": {"type": "number", "exclusiveMinimum": 0}
+      },
+      "additionalProperties": true
+    },
+    "constraints": {
+      "type": "object",
+      "properties": {
+        "min_title_pt": {"type": "number", "default": 18, "exclusiveMinimum": 0},
+        "min_body_pt": {"type": "number", "default": 12, "exclusiveMinimum": 0},
+        "max_bullets_per_slide": {"type": "integer", "default": 8, "minimum": 1},
+        "forbid_autofit_shrink": {"type": "boolean", "default": true},
+        "allowed_fonts": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
+      },
+      "additionalProperties": true
+    },
+    "expected": {
+      "type": "object",
+      "required": ["final_slide_count"],
+      "properties": {"final_slide_count": {"type": "integer", "minimum": 1}},
+      "additionalProperties": true
+    },
+    "layout_map": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["slide_id", "layout", "reason"],
+        "properties": {
+          "slide_id": {"$ref": "#/$defs/slideId"},
+          "layout": {"$ref": "#/$defs/layoutRef"},
+          "reason": {"type": "string", "minLength": 1},
+          "candidate_rank": {"type": "integer", "minimum": 1},
+          "alternatives": {"type": "array", "items": {"type": "object"}}
+        },
+        "additionalProperties": true
+      }
+    },
+    "slides": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/slide"}
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "resolution", "reason"],
+        "properties": {
+          "kind": {"type": "string", "minLength": 1},
+          "detail": {"type": "string"},
+          "resolution": {"type": "string", "minLength": 1},
+          "readable_alternative": {"type": "string", "minLength": 1},
+          "reason": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"mode": {"const": "adapt"}}},
+      "then": {"required": ["starting_deck"]}
+    }
+  ],
+  "additionalProperties": true,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-fA-F]{64}$"},
+    "slideId": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"},
+    "fileBinding": {
+      "type": "object",
+      "required": ["path", "sha256"],
+      "properties": {"path": {"type": "string", "minLength": 1}, "sha256": {"$ref": "#/$defs/sha256"}},
+      "additionalProperties": true
+    },
+    "layoutRef": {
+      "type": "object",
+      "properties": {"name": {"type": "string", "minLength": 1}, "part": {"type": "string", "pattern": "^ppt/slideLayouts/slideLayout[0-9]+[.]xml$"}},
+      "anyOf": [{"required": ["name"]}, {"required": ["part"]}],
+      "additionalProperties": true
+    },
+    "bounds": {
+      "type": "object",
+      "required": ["x", "y", "width", "height"],
+      "properties": {
+        "x": {"type": "number"},
+        "y": {"type": "number"},
+        "width": {"type": "number", "exclusiveMinimum": 0},
+        "height": {"type": "number", "exclusiveMinimum": 0}
+      },
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["id", "source_id", "locator", "source_text", "strength"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "source_id": {"type": "string", "minLength": 1},
+        "source_text": {"type": "string", "minLength": 1},
+        "strength": {"enum": ["unverified", "speculative", "suggested", "supported", "direct"]},
+        "locator": {
+          "type": "object",
+          "properties": {
+            "pdf_page": {"type": "integer", "minimum": 1},
+            "lines": {"type": "string", "pattern": "^[0-9]+(-[0-9]+)?$"},
+            "printed_page": {"type": ["string", "integer"]},
+            "paragraph": {"type": ["string", "integer"]},
+            "panel": {"type": "string"},
+            "section": {"type": "string"},
+            "figure": {"type": "string"},
+            "table": {"type": "string"},
+            "equation": {"type": "string"},
+            "data_cell": {"type": "string"},
+            "page_block": {"type": "string"}
+          },
+          "allOf": [
+            {"anyOf": [{"required": ["pdf_page"]}, {"required": ["lines"]}]},
+            {"anyOf": [{"required": ["section"]}, {"required": ["figure"]}, {"required": ["table"]}, {"required": ["equation"]}, {"required": ["data_cell"]}, {"required": ["page_block"]}]}
+          ],
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "claim": {
+      "type": "object",
+      "required": ["text", "evidence_ids"],
+      "properties": {
+        "text": {"type": "string"},
+        "evidence_ids": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "strength": {"enum": ["unverified", "speculative", "suggested", "supported", "direct"]}
+      },
+      "additionalProperties": true
+    },
+    "bullet": {
+      "allOf": [
+        {"$ref": "#/$defs/claim"},
+        {"type": "object", "properties": {"level": {"type": "integer", "minimum": 0, "maximum": 8}}}
+      ]
+    },
+    "preconditions": {
+      "type": "object",
+      "required": ["slide_sha256"],
+      "properties": {
+        "slide_sha256": {"$ref": "#/$defs/sha256"},
+        "notes_sha256": {"$ref": "#/$defs/sha256"},
+        "shape_sha256": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[0-9]+$"},
+          "additionalProperties": {"$ref": "#/$defs/sha256"}
+        }
+      },
+      "additionalProperties": true
+    },
+    "figure": {
+      "type": "object",
+      "required": ["source_image", "caption", "fit", "evidence_ids"],
+      "properties": {
+        "replace_shape_id": {"type": "integer", "minimum": 1},
+        "source_image": {
+          "type": "object",
+          "required": ["path"],
+          "properties": {"path": {"type": "string", "minLength": 1}, "sha256": {"$ref": "#/$defs/sha256"}},
+          "additionalProperties": true
+        },
+        "caption": {"type": "string", "minLength": 1},
+        "alt_text": {"type": "string"},
+        "fit": {"enum": ["contain", "crop", "inherited"]},
+        "crop_reason": {"type": "string", "minLength": 1},
+        "bounds_inches": {"$ref": "#/$defs/bounds"},
+        "placeholder_signature": {"type": "string"},
+        "evidence_ids": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+      },
+      "allOf": [
+        {"if": {"properties": {"fit": {"const": "crop"}}}, "then": {"required": ["crop_reason"]}}
+      ],
+      "additionalProperties": true
+    },
+    "slide": {
+      "type": "object",
+      "required": ["slide_id", "action"],
+      "properties": {
+        "slide_id": {"$ref": "#/$defs/slideId"},
+        "action": {"enum": ["retain", "adapt", "delete", "append", "create"]},
+        "target_slide": {"type": "integer", "minimum": 1},
+        "role": {"enum": ["title", "section", "agenda", "content", "figure", "table", "comparison", "mixed", "closing", "other"]},
+        "layout": {"$ref": "#/$defs/layoutRef"},
+        "reason": {"type": "string"},
+        "text_direction": {"enum": ["horizontal", "vertical"]},
+        "title": {"$ref": "#/$defs/claim"},
+        "subtitle": {"type": "string"},
+        "bullets": {"type": "array", "items": {"$ref": "#/$defs/bullet"}},
+        "figures": {"type": "array", "items": {"$ref": "#/$defs/figure"}},
+        "image_fit": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["shape_id", "fit"],
+            "properties": {
+              "shape_id": {"type": "integer", "minimum": 1},
+              "fit": {"enum": ["contain", "crop", "inherited"]},
+              "bounds_inches": {"$ref": "#/$defs/bounds"},
+              "crop_reason": {"type": "string"}
+            },
+            "additionalProperties": true
+          }
+        },
+        "table": {"type": "object"},
+        "body_placeholder_idx": {"type": "integer", "minimum": 0},
+        "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}},
+        "base_preconditions": {"$ref": "#/$defs/preconditions"},
+        "format": {
+          "type": "object",
+          "properties": {
+            "sizes": {"type": "object", "additionalProperties": {"type": ["number", "null"], "exclusiveMinimum": 0}},
+            "fonts": {"type": "object", "additionalProperties": {"type": "string"}},
+            "colors": {"type": "object", "additionalProperties": {"type": ["string", "object"]}},
+            "spacing": {"type": "object"},
+            "strip_theme_overrides": {"type": "boolean"},
+            "allow_autofit_shrink": {"type": "boolean"}
+          },
+          "additionalProperties": true
+        },
+        "notes": {"type": ["string", "array"], "items": {"type": "string"}}
+      },
+      "allOf": [
+        {"if": {"properties": {"action": {"enum": ["adapt", "retain", "delete"]}}}, "then": {"required": ["target_slide", "base_preconditions"]}},
+        {"if": {"properties": {"action": {"enum": ["adapt", "append", "create"]}}}, "then": {"required": ["role", "layout"]}}
+      ],
+      "additionalProperties": true
+    }
+  }
+}

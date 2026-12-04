@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "academic-slide-editor-ledger-1.0.json",
+  "title": "Stable-ID, wrong-base-protected academic slide edit ledger",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "case_id", "base_pptx", "base_sha256", "base_version", "output_version", "operations"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "case_id": {"type": "string", "minLength": 1},
+    "synthetic": {"type": "boolean", "default": false},
+    "base_pptx": {"type": "string", "minLength": 1},
+    "base_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "base_version": {"type": "string", "minLength": 1},
+    "output_version": {"type": "string", "minLength": 1, "not": {"const": ""}},
+    "base_evidence_map": {"type": "string", "minLength": 1},
+    "sources": {"type": "array", "default": [], "items": {"$ref": "#/$defs/source"}},
+    "evidence": {"type": "array", "default": [], "items": {"$ref": "#/$defs/evidence"}},
+    "operations": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/operation"}},
+    "issues": {"type": "array", "default": [], "items": {"$ref": "#/$defs/issue"}}
+  },
+  "$defs": {
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "path", "kind", "sha256"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"},
+        "path": {"type": "string", "minLength": 1},
+        "kind": {"enum": ["paper_pdf", "paper_text", "data", "figure", "other"]},
+        "title": {"type": "string"},
+        "version": {"type": "string"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "locator": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pdf_page": {"type": "integer", "minimum": 1},
+        "printed_page": {"type": ["string", "integer"]},
+        "section": {"type": "string", "minLength": 1},
+        "paragraph": {"type": "integer", "minimum": 1},
+        "figure": {"type": "string", "minLength": 1},
+        "panel": {"type": "string", "minLength": 1},
+        "table": {"type": "string", "minLength": 1},
+        "equation": {"type": "string", "minLength": 1},
+        "data_cell": {"type": "string", "minLength": 1},
+        "lines": {"type": "string", "pattern": "^[0-9]+(-[0-9]+)?$"}
+      },
+      "anyOf": [
+        {"required": ["section"]},
+        {"required": ["figure"]},
+        {"required": ["table"]},
+        {"required": ["equation"]},
+        {"required": ["data_cell"]}
+      ]
+    },
+    "strength": {"enum": ["speculative", "suggested", "supported", "direct"]},
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "source_id", "locator", "source_text", "strength"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"},
+        "source_id": {"type": "string"},
+        "locator": {"$ref": "#/$defs/locator"},
+        "source_text": {"type": "string", "minLength": 5},
+        "strength": {"$ref": "#/$defs/strength"},
+        "note": {"type": "string"}
+      }
+    },
+    "bounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "width", "height"],
+      "properties": {
+        "x": {"type": "number", "minimum": 0},
+        "y": {"type": "number", "minimum": 0},
+        "width": {"type": "number", "exclusiveMinimum": 0},
+        "height": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
+    "font": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "size_pt": {"type": "number", "minimum": 8, "maximum": 72},
+        "body_size_pt": {"type": "number", "minimum": 8, "maximum": 48},
+        "caption_size_pt": {"type": "number", "minimum": 7, "maximum": 24}
+      }
+    },
+    "visual": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "path", "sha256", "source_id", "evidence_ids", "caption", "alt_text", "bounds_inches"],
+      "properties": {
+        "kind": {"const": "source_image"},
+        "path": {"type": "string", "minLength": 1},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "source_id": {"type": "string"},
+        "evidence_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}},
+        "caption": {"type": "string"},
+        "alt_text": {"type": "string", "minLength": 3},
+        "bounds_inches": {"$ref": "#/$defs/bounds"},
+        "derivation": {"type": "string"}
+      }
+    },
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op_id", "action", "slide_uid", "reason"],
+      "properties": {
+        "op_id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"},
+        "action": {"enum": ["set_text", "set_notes", "move_resize", "set_cell_text", "replace_source_image", "add_textbox", "add_table", "add_source_image", "delete_shape", "retain_shape"]},
+        "slide_uid": {"type": "string", "pattern": "^s[0-9]+$"},
+        "shape_uid": {"type": "string", "pattern": "^s[0-9]+:sh[0-9]+$"},
+        "expected_shape_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "expected_notes_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "reason": {"type": "string", "minLength": 1},
+        "evidence_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}},
+        "strength": {"$ref": "#/$defs/strength"},
+        "text": {"type": "string"},
+        "font": {"$ref": "#/$defs/font"},
+        "bounds_inches": {"$ref": "#/$defs/bounds"},
+        "shape_name": {"type": "string"},
+        "alt_text": {"type": "string"},
+        "row": {"type": "integer", "minimum": 0},
+        "column": {"type": "integer", "minimum": 0},
+        "rows": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"type": "string"}}},
+        "caption": {"type": "string"},
+        "visual": {"$ref": "#/$defs/visual"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"action": {"enum": ["set_text", "move_resize", "set_cell_text", "replace_source_image", "delete_shape", "retain_shape"]}}},
+          "then": {"required": ["shape_uid", "expected_shape_sha256"]}
+        },
+        {
+          "if": {"properties": {"action": {"const": "set_notes"}}},
+          "then": {"required": ["expected_notes_sha256", "text"]}
+        },
+        {
+          "if": {"properties": {"action": {"enum": ["set_text", "set_notes", "set_cell_text", "replace_source_image", "add_textbox", "add_table", "add_source_image"]}}},
+          "then": {"required": ["evidence_ids", "strength"]}
+        },
+        {
+          "if": {"properties": {"action": {"enum": ["set_text", "add_textbox", "set_cell_text"]}}},
+          "then": {"required": ["text"]}
+        },
+        {
+          "if": {"properties": {"action": {"enum": ["move_resize", "add_textbox", "add_table"]}}},
+          "then": {"required": ["bounds_inches"]}
+        },
+        {
+          "if": {"properties": {"action": {"const": "set_cell_text"}}},
+          "then": {"required": ["row", "column"]}
+        },
+        {
+          "if": {"properties": {"action": {"const": "add_table"}}},
+          "then": {"required": ["rows"]}
+        },
+        {
+          "if": {"properties": {"action": {"enum": ["add_source_image", "replace_source_image"]}}},
+          "then": {"required": ["visual"]}
+        }
+      ]
+    },
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "status", "severity", "detail"],
+      "properties": {
+        "id": {"type": "string"},
+        "type": {"enum": ["missing_source", "ambiguous_claim", "tool_failure", "render_failure", "layout_issue", "missing_template", "font_issue", "contract_issue", "other"]},
+        "status": {"enum": ["open", "resolved"]},
+        "severity": {"enum": ["error", "warning", "info"]},
+        "detail": {"type": "string", "minLength": 1},
+        "slide_ids": {"type": "array", "items": {"type": "string"}},
+        "resolution": {"type": "string"}
+      }
+    }
+  }
+}

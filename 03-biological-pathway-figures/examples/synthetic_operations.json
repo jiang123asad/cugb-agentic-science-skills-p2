@@ -1,0 +1,19 @@
+{
+  "revision": "synthetic-r0001",
+  "reason": "SYNTHETIC demonstration of a source-bound label edit and a layout-only move; not a formal case result.",
+  "timestamp_utc": null,
+  "operations": [
+    {
+      "op": "set_node_label",
+      "id": "kinase",
+      "label": "ToyKinaseAlpha",
+      "evidence": {
+        "status": "direct",
+        "source_id": "toy-source",
+        "locator": "synthetic_sources.md, line 12",
+        "source_text": "ToyKinaseAlpha is an alternative exact label for ToyKinase in this toy source."
+      }
+    },
+    {"op": "move_node", "id": "cell-context", "x": 90, "y": 630}
+  ]
+}

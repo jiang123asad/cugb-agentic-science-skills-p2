@@ -1,0 +1,350 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "graphical_abstract.schema.json",
+  "title": "Source-bound single-page graphical abstract specification",
+  "description": "Local, network-free schema for one graphical abstract with an explicit problem-method-result-conclusion reading sequence, one primary finding, sourced entities/relations/quantitative callouts, exact legend mappings, and provenance. Presentation coordinates are layout choices, not scientific data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "figure",
+    "sources",
+    "central_message",
+    "scope",
+    "sections",
+    "entities",
+    "relations",
+    "callouts"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "synthetic_example": {
+      "type": "boolean",
+      "description": "True only for invented interface fixtures; never set this to make an official case pass."
+    },
+    "figure": {"$ref": "#/$defs/figure"},
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 30,
+      "items": {"$ref": "#/$defs/source"}
+    },
+    "central_message": {"$ref": "#/$defs/message"},
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "evidence"],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Exact study population/model, condition, comparators, and limiting qualifiers; do not broaden the source claim."
+        },
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "sections": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {"$ref": "#/$defs/section"}
+    },
+    "entities": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 24,
+      "items": {"$ref": "#/$defs/entity"}
+    },
+    "relations": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {"$ref": "#/$defs/relation"}
+    },
+    "callouts": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {"$ref": "#/$defs/callout"}
+    },
+    "scale_bars": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {"$ref": "#/$defs/scale_bar"}
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$",
+      "maxLength": 96
+    },
+    "claim_type": {
+      "enum": [
+        "context",
+        "method",
+        "observed_result",
+        "interpretation",
+        "proposed_mechanism",
+        "conclusion"
+      ],
+      "description": "Scientific status of the sourced statement. Interpretation and proposed_mechanism are always dashed and explicitly keyed; they must not look like observed results."
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$"
+    },
+    "figure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "width", "height", "reading_direction"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "description": "Agent-maintained source version such as v1; increment for a reviewed rebuild."
+        },
+        "width": {"type": "number", "minimum": 600, "maximum": 3000},
+        "height": {"type": "number", "minimum": 400, "maximum": 2400},
+        "reading_direction": {"enum": ["left_to_right", "top_to_bottom"]},
+        "background": {"$ref": "#/$defs/color", "default": "#FFFFFF"},
+        "font_family": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "default": "Arial, Helvetica, sans-serif",
+          "description": "Requested family only; actual export fonts must be inspected. No font is bundled."
+        },
+        "base_font_size": {
+          "type": "number",
+          "minimum": 18,
+          "maximum": 36,
+          "default": 22,
+          "description": "SVG user units. Physical point size depends on final export dimensions; inspect with export_check.py."
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "file", "sha256"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Actual local source path, relative to --source-root unless absolute. URLs are prohibited."
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Lowercase SHA-256 of the exact source version actually inspected."
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Real document/data/SVG version or supplied revision label, if known."
+        },
+        "kind": {
+          "enum": ["paper", "data", "task", "existing_svg", "notes", "other"],
+          "default": "other"
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_id", "quote"],
+      "properties": {
+        "source_id": {"$ref": "#/$defs/id"},
+        "quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "Contiguous verbatim supporting text. For PDF/non-text sources the renderer cannot verify it; the agent must inspect the actual page/region."
+        },
+        "page": {"type": "integer", "minimum": 1},
+        "section": {"type": "string", "minLength": 1, "maxLength": 240},
+        "lines": {"type": "string", "minLength": 1, "maxLength": 80},
+        "paragraph": {"type": "string", "minLength": 1, "maxLength": 80},
+        "figure": {"type": "string", "minLength": 1, "maxLength": 120},
+        "panel": {"type": "string", "minLength": 1, "maxLength": 80},
+        "table": {"type": "string", "minLength": 1, "maxLength": 120},
+        "cell": {"type": "string", "minLength": 1, "maxLength": 160},
+        "svg_id": {"$ref": "#/$defs/id"}
+      }
+    },
+    "message": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "text", "claim_type", "evidence"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "One source-bound central message, not a promotional slogan or an added claim."
+        },
+        "claim_type": {"$ref": "#/$defs/claim_type"},
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "order", "title", "summary", "evidence"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "kind": {"enum": ["problem", "method", "result", "conclusion"]},
+        "order": {"type": "integer", "minimum": 1, "maximum": 4},
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "description": "Short structural panel label; scientific content belongs in the sourced summary."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "section_id", "label", "entity_type", "claim_type", "evidence"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "section_id": {"$ref": "#/$defs/id"},
+        "label": {"type": "string", "minLength": 1, "maxLength": 100},
+        "entity_type": {
+          "enum": [
+            "research_object",
+            "sample",
+            "method",
+            "measurement",
+            "molecule",
+            "cell",
+            "tissue",
+            "material",
+            "device",
+            "process",
+            "outcome",
+            "other"
+          ],
+          "description": "Semantic type only. The renderer draws generic labelled geometry, never invented biological/chemical icons."
+        },
+        "shape": {"enum": ["rounded", "rectangle", "ellipse"], "default": "rounded"},
+        "claim_type": {"$ref": "#/$defs/claim_type"},
+        "qualifier": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Source-supported condition, population, uncertainty, or other qualifier shown with the entity."
+        },
+        "primary": {
+          "type": "boolean",
+          "default": false,
+          "description": "Exactly one entity or callout in the result section must be primary."
+        },
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "relation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "from", "to", "semantics", "claim_type", "evidence"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "from": {"$ref": "#/$defs/id"},
+        "to": {"$ref": "#/$defs/id"},
+        "semantics": {
+          "enum": ["sequence", "causal", "inhibition", "association"],
+          "description": "sequence/causal=arrow at to; inhibition=end bar at to; association=no marker. Use causal only for an explicitly sourced causal claim, never for co-mention or correlation."
+        },
+        "claim_type": {"$ref": "#/$defs/claim_type"},
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Optional sourced relation qualifier; no invented causal verb."
+        },
+        "waypoints": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {"$ref": "#/$defs/point"},
+          "description": "Optional absolute SVG user-unit route between computed source/target boundaries."
+        },
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y"],
+      "properties": {
+        "x": {"type": "number", "minimum": 0},
+        "y": {"type": "number", "minimum": 0}
+      }
+    },
+    "callout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "section_id", "label", "value", "claim_type", "evidence"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "section_id": {"$ref": "#/$defs/id"},
+        "label": {"type": "string", "minLength": 1, "maxLength": 80},
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Exact displayed value/range/sign as a string. The renderer never calculates, rounds, or infers statistics."
+        },
+        "unit": {"type": "string", "minLength": 1, "maxLength": 24},
+        "unitless": {
+          "type": "boolean",
+          "default": false,
+          "description": "Must be true when unit is omitted; prevents silently dropping units."
+        },
+        "comparison": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Exact sourced comparator/context, for example a control value; no derived percentage is calculated."
+        },
+        "qualifier": {"type": "string", "minLength": 1, "maxLength": 120},
+        "claim_type": {"$ref": "#/$defs/claim_type"},
+        "primary": {"type": "boolean", "default": false},
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "scale_bar": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "section_id", "label", "length", "evidence"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "section_id": {"$ref": "#/$defs/id"},
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Exact sourced scale label including its unit, for example 50 micrometres using the source symbol."
+        },
+        "length": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000,
+          "description": "Presentation length in SVG user units; it is not a measured image calibration."
+        },
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    }
+  }
+}

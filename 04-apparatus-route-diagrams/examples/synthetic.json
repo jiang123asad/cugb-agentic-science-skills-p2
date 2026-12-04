@@ -1,0 +1,1938 @@
+{
+  "schema_version": "1.0",
+  "case_id": "synthetic-apparatus-route-demo",
+  "synthetic_example": true,
+  "figure": {
+    "id": "figure.synthetic",
+    "title": "Synthetic apparatus and technical route",
+    "x": 0,
+    "y": 0,
+    "width": 1420,
+    "height": 900,
+    "font_family": "Arial, Helvetica, sans-serif",
+    "font_size": 13,
+    "background": "#FFFFFF",
+    "title_evidence": {
+      "source_id": "src.synthetic",
+      "basis": "text",
+      "locator": {
+        "figure": "Synthetic Figure 1",
+        "section": "Figure",
+        "paragraph": "F0"
+      },
+      "quote": "Synthetic Figure 1 is titled Synthetic apparatus and technical route. Panel A — Synthetic apparatus shows the invented hardware. Panel B — Synthetic technical route shows the invented steps."
+    }
+  },
+  "sources": [
+    {
+      "id": "src.synthetic",
+      "path": "synthetic-source.md",
+      "sha256": "8cff81980fe24c02008cd5f35058caa78c707b2f5cee522b9da05f8a3fe15a17",
+      "version": "synthetic-fixture-1",
+      "document_title": "Synthetic interface fixture"
+    }
+  ],
+  "panels": [
+    {
+      "id": "panel.A",
+      "label": "Panel A — Synthetic apparatus",
+      "kind": "apparatus",
+      "x": 20,
+      "y": 70,
+      "width": 650,
+      "height": 580,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Figure",
+          "paragraph": "F0"
+        },
+        "quote": "Synthetic Figure 1 is titled Synthetic apparatus and technical route. Panel A — Synthetic apparatus shows the invented hardware. Panel B — Synthetic technical route shows the invented steps."
+      }
+    },
+    {
+      "id": "panel.B",
+      "label": "Panel B — Synthetic technical route",
+      "kind": "technical_route",
+      "x": 690,
+      "y": 70,
+      "width": 710,
+      "height": 580,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Figure",
+          "paragraph": "F0"
+        },
+        "quote": "Synthetic Figure 1 is titled Synthetic apparatus and technical route. Panel A — Synthetic apparatus shows the invented hardware. Panel B — Synthetic technical route shows the invented steps."
+      }
+    }
+  ],
+  "stages": [
+    {
+      "id": "stage.preparation",
+      "label": "Stage 1 Preparation",
+      "panel": "panel.B",
+      "order": 1,
+      "members": [
+        {
+          "component": "step.S1",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Technical route",
+              "paragraph": "R1"
+            },
+            "quote": "Stage 1 Preparation has order 1 and contains S1 Prepare feed and S2 Condition feed."
+          }
+        },
+        {
+          "component": "step.S2",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Technical route",
+              "paragraph": "R1"
+            },
+            "quote": "Stage 1 Preparation has order 1 and contains S1 Prepare feed and S2 Condition feed."
+          }
+        }
+      ],
+      "x": 705,
+      "y": 120,
+      "width": 180,
+      "height": 340,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Technical route",
+          "paragraph": "R1"
+        },
+        "quote": "Stage 1 Preparation has order 1 and contains S1 Prepare feed and S2 Condition feed."
+      }
+    },
+    {
+      "id": "stage.reaction",
+      "label": "Stage 2 Reaction/assay",
+      "panel": "panel.B",
+      "order": 2,
+      "members": [
+        {
+          "component": "step.S3",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Technical route",
+              "paragraph": "R3"
+            },
+            "quote": "Stage 2 Reaction/assay has order 2 and contains S3 Run reaction and S4 Analyze product."
+          }
+        },
+        {
+          "component": "step.S4",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Technical route",
+              "paragraph": "R3"
+            },
+            "quote": "Stage 2 Reaction/assay has order 2 and contains S3 Run reaction and S4 Analyze product."
+          }
+        }
+      ],
+      "x": 895,
+      "y": 120,
+      "width": 190,
+      "height": 340,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Technical route",
+          "paragraph": "R3"
+        },
+        "quote": "Stage 2 Reaction/assay has order 2 and contains S3 Run reaction and S4 Analyze product."
+      }
+    },
+    {
+      "id": "stage.release",
+      "label": "Stage 3 Release decision",
+      "panel": "panel.B",
+      "order": 3,
+      "members": [
+        {
+          "component": "step.S5",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Technical route",
+              "paragraph": "R5"
+            },
+            "quote": "Stage 3 Release decision has order 3 and contains S5 Assay decision and S6 Release product."
+          }
+        },
+        {
+          "component": "step.S6",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Technical route",
+              "paragraph": "R5"
+            },
+            "quote": "Stage 3 Release decision has order 3 and contains S5 Assay decision and S6 Release product."
+          }
+        }
+      ],
+      "x": 1105,
+      "y": 120,
+      "width": 270,
+      "height": 340,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Technical route",
+          "paragraph": "R5"
+        },
+        "quote": "Stage 3 Release decision has order 3 and contains S5 Assay decision and S6 Release product."
+      }
+    }
+  ],
+  "containers": [
+    {
+      "id": "container.CAB101",
+      "label": "CAB-101 Control cabinet",
+      "kind": "cabinet",
+      "panel": "panel.A",
+      "members": [
+        {
+          "component": "comp.C101",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A12"
+            },
+            "quote": "CAB-101 Control cabinet contains C-101 Flow controller."
+          }
+        }
+      ],
+      "x": 45,
+      "y": 400,
+      "width": 230,
+      "height": 190,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A12"
+        },
+        "quote": "CAB-101 Control cabinet contains C-101 Flow controller."
+      }
+    }
+  ],
+  "components": [
+    {
+      "id": "comp.F101",
+      "kind": "feed",
+      "label": "F-101 Feed reservoir",
+      "panel": "panel.A",
+      "ports": [
+        {
+          "id": "out",
+          "label": "out",
+          "side": "E",
+          "offset": 0.5,
+          "flow": "material",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A1"
+            },
+            "quote": "F-101 Feed reservoir has port out; material flows by tube from F-101.out to P-101.in."
+          }
+        }
+      ],
+      "x": 45,
+      "y": 180,
+      "width": 120,
+      "height": 80,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A1"
+        },
+        "quote": "F-101 Feed reservoir has port out; material flows by tube from F-101.out to P-101.in."
+      }
+    },
+    {
+      "id": "comp.P101",
+      "kind": "pump",
+      "label": "P-101 Feed pump",
+      "panel": "panel.A",
+      "ports": [
+        {
+          "id": "in",
+          "label": "in",
+          "side": "W",
+          "offset": 0.5,
+          "flow": "material",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A2"
+            },
+            "quote": "P-101 Feed pump has ports in, out, and recycle; material flows by tube from P-101.out to V-101.in."
+          }
+        },
+        {
+          "id": "out",
+          "label": "out",
+          "side": "E",
+          "offset": 0.5,
+          "flow": "material",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A2"
+            },
+            "quote": "P-101 Feed pump has ports in, out, and recycle; material flows by tube from P-101.out to V-101.in."
+          }
+        },
+        {
+          "id": "recycle",
+          "label": "recycle",
+          "side": "S",
+          "offset": 0.75,
+          "flow": "material",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A2"
+            },
+            "quote": "P-101 Feed pump has ports in, out, and recycle; material flows by tube from P-101.out to V-101.in."
+          }
+        }
+      ],
+      "x": 195,
+      "y": 180,
+      "width": 120,
+      "height": 80,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A2"
+        },
+        "quote": "P-101 Feed pump has ports in, out, and recycle; material flows by tube from P-101.out to V-101.in."
+      }
+    },
+    {
+      "id": "comp.V101",
+      "kind": "valve",
+      "label": "V-101 Isolation valve",
+      "panel": "panel.A",
+      "ports": [
+        {
+          "id": "in",
+          "label": "in",
+          "side": "W",
+          "offset": 0.5,
+          "flow": "material",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A3"
+            },
+            "quote": "V-101 Isolation valve has ports in and out; material flows by tube from V-101.out to R-101.feed."
+          }
+        },
+        {
+          "id": "out",
+          "label": "out",
+          "side": "E",
+          "offset": 0.5,
+          "flow": "material",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A3"
+            },
+            "quote": "V-101 Isolation valve has ports in and out; material flows by tube from V-101.out to R-101.feed."
+          }
+        }
+      ],
+      "x": 345,
+      "y": 180,
+      "width": 120,
+      "height": 80,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A3"
+        },
+        "quote": "V-101 Isolation valve has ports in and out; material flows by tube from V-101.out to R-101.feed."
+      }
+    },
+    {
+      "id": "comp.R101",
+      "kind": "reactor",
+      "label": "R-101 Jacketed reactor",
+      "panel": "panel.A",
+      "ports": [
+        {
+          "id": "feed",
+          "label": "feed",
+          "side": "W",
+          "offset": 0.5,
+          "flow": "material",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A4"
+            },
+            "quote": "R-101 Jacketed reactor has ports feed, product, recycle, and heat; material flows by pipe from R-101.product to S-101.in."
+          }
+        },
+        {
+          "id": "product",
+          "label": "product",
+          "side": "S",
+          "offset": 0.5,
+          "flow": "material",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A4"
+            },
+            "quote": "R-101 Jacketed reactor has ports feed, product, recycle, and heat; material flows by pipe from R-101.product to S-101.in."
+          }
+        },
+        {
+          "id": "recycle",
+          "label": "recycle",
+          "side": "E",
+          "offset": 0.75,
+          "flow": "material",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A4"
+            },
+            "quote": "R-101 Jacketed reactor has ports feed, product, recycle, and heat; material flows by pipe from R-101.product to S-101.in."
+          }
+        },
+        {
+          "id": "heat",
+          "label": "heat",
+          "side": "N",
+          "offset": 0.5,
+          "flow": "energy",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A4"
+            },
+            "quote": "R-101 Jacketed reactor has ports feed, product, recycle, and heat; material flows by pipe from R-101.product to S-101.in."
+          }
+        }
+      ],
+      "x": 510,
+      "y": 150,
+      "width": 130,
+      "height": 110,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A4"
+        },
+        "quote": "R-101 Jacketed reactor has ports feed, product, recycle, and heat; material flows by pipe from R-101.product to S-101.in."
+      }
+    },
+    {
+      "id": "comp.S101",
+      "kind": "splitter",
+      "label": "S-101 Outlet splitter",
+      "panel": "panel.A",
+      "ports": [
+        {
+          "id": "in",
+          "label": "in",
+          "side": "N",
+          "offset": 0.5,
+          "flow": "material",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A5"
+            },
+            "quote": "S-101 Outlet splitter has ports in, product, and recycle; material flows by pipe from S-101.product to D-101.in as the product branch."
+          }
+        },
+        {
+          "id": "product",
+          "label": "product",
+          "side": "S",
+          "offset": 0.5,
+          "flow": "material",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A5"
+            },
+            "quote": "S-101 Outlet splitter has ports in, product, and recycle; material flows by pipe from S-101.product to D-101.in as the product branch."
+          }
+        },
+        {
+          "id": "recycle",
+          "label": "recycle",
+          "side": "W",
+          "offset": 0.5,
+          "flow": "material",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A5"
+            },
+            "quote": "S-101 Outlet splitter has ports in, product, and recycle; material flows by pipe from S-101.product to D-101.in as the product branch."
+          }
+        }
+      ],
+      "x": 510,
+      "y": 330,
+      "width": 130,
+      "height": 75,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A5"
+        },
+        "quote": "S-101 Outlet splitter has ports in, product, and recycle; material flows by pipe from S-101.product to D-101.in as the product branch."
+      }
+    },
+    {
+      "id": "comp.D101",
+      "kind": "product",
+      "label": "D-101 Product receiver",
+      "panel": "panel.A",
+      "ports": [
+        {
+          "id": "in",
+          "label": "in",
+          "side": "N",
+          "offset": 0.5,
+          "flow": "material",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A6"
+            },
+            "quote": "D-101 Product receiver has port in."
+          }
+        }
+      ],
+      "x": 510,
+      "y": 500,
+      "width": 130,
+      "height": 75,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A6"
+        },
+        "quote": "D-101 Product receiver has port in."
+      }
+    },
+    {
+      "id": "comp.T101",
+      "kind": "sensor",
+      "label": "T-101 Temperature sensor",
+      "panel": "panel.A",
+      "ports": [
+        {
+          "id": "out",
+          "label": "out",
+          "side": "W",
+          "offset": 0.5,
+          "flow": "information",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A8"
+            },
+            "quote": "T-101 Temperature sensor has port out; information travels by cable from T-101.out to C-101.in."
+          }
+        }
+      ],
+      "x": 330,
+      "y": 320,
+      "width": 130,
+      "height": 75,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A8"
+        },
+        "quote": "T-101 Temperature sensor has port out; information travels by cable from T-101.out to C-101.in."
+      }
+    },
+    {
+      "id": "comp.C101",
+      "kind": "controller",
+      "label": "C-101 Flow controller",
+      "panel": "panel.A",
+      "ports": [
+        {
+          "id": "in",
+          "label": "in",
+          "side": "N",
+          "offset": 0.5,
+          "flow": "information",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A9"
+            },
+            "quote": "C-101 Flow controller has ports in and out; information travels by cable from C-101.out to H-101.control."
+          }
+        },
+        {
+          "id": "out",
+          "label": "out",
+          "side": "W",
+          "offset": 0.5,
+          "flow": "information",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A9"
+            },
+            "quote": "C-101 Flow controller has ports in and out; information travels by cable from C-101.out to H-101.control."
+          }
+        }
+      ],
+      "x": 75,
+      "y": 470,
+      "width": 170,
+      "height": 80,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A9"
+        },
+        "quote": "C-101 Flow controller has ports in and out; information travels by cable from C-101.out to H-101.control."
+      }
+    },
+    {
+      "id": "comp.H101",
+      "kind": "heater",
+      "label": "H-101 Electric heater",
+      "panel": "panel.A",
+      "ports": [
+        {
+          "id": "control",
+          "label": "control",
+          "side": "N",
+          "offset": 0.5,
+          "flow": "information",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A10"
+            },
+            "quote": "H-101 Electric heater has ports control, power, and out; PSU-101 Power supply has port out; energy travels by wire from PSU-101.out to H-101.power."
+          }
+        },
+        {
+          "id": "power",
+          "label": "power",
+          "side": "W",
+          "offset": 0.5,
+          "flow": "energy",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A10"
+            },
+            "quote": "H-101 Electric heater has ports control, power, and out; PSU-101 Power supply has port out; energy travels by wire from PSU-101.out to H-101.power."
+          }
+        },
+        {
+          "id": "out",
+          "label": "out",
+          "side": "E",
+          "offset": 0.5,
+          "flow": "energy",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A11"
+            },
+            "quote": "Energy travels by channel from H-101.out to R-101.heat; H-101 heats R-101 at 80 °C."
+          }
+        }
+      ],
+      "x": 330,
+      "y": 110,
+      "width": 130,
+      "height": 65,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A10"
+        },
+        "quote": "H-101 Electric heater has ports control, power, and out; PSU-101 Power supply has port out; energy travels by wire from PSU-101.out to H-101.power."
+      }
+    },
+    {
+      "id": "comp.PSU101",
+      "kind": "power_supply",
+      "label": "PSU-101 Power supply",
+      "panel": "panel.A",
+      "ports": [
+        {
+          "id": "out",
+          "label": "out",
+          "side": "E",
+          "offset": 0.5,
+          "flow": "energy",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Apparatus",
+              "paragraph": "A10"
+            },
+            "quote": "H-101 Electric heater has ports control, power, and out; PSU-101 Power supply has port out; energy travels by wire from PSU-101.out to H-101.power."
+          }
+        }
+      ],
+      "x": 45,
+      "y": 110,
+      "width": 130,
+      "height": 65,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A10"
+        },
+        "quote": "H-101 Electric heater has ports control, power, and out; PSU-101 Power supply has port out; energy travels by wire from PSU-101.out to H-101.power."
+      }
+    },
+    {
+      "id": "step.S1",
+      "kind": "process",
+      "label": "S1 Prepare feed",
+      "panel": "panel.B",
+      "ports": [
+        {
+          "id": "in",
+          "label": "in",
+          "side": "N",
+          "offset": 0.5,
+          "flow": "sequence",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Technical route",
+              "paragraph": "R2"
+            },
+            "quote": "S1 Prepare feed is step 1 and has ports in and out; S2 Condition feed is step 2 and has ports in and out; S1 then S2 is the main sequence."
+          }
+        },
+        {
+          "id": "out",
+          "label": "out",
+          "side": "S",
+          "offset": 0.5,
+          "flow": "sequence",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Technical route",
+              "paragraph": "R2"
+            },
+            "quote": "S1 Prepare feed is step 1 and has ports in and out; S2 Condition feed is step 2 and has ports in and out; S1 then S2 is the main sequence."
+          }
+        }
+      ],
+      "x": 725,
+      "y": 170,
+      "width": 140,
+      "height": 75,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Technical route",
+          "paragraph": "R2"
+        },
+        "quote": "S1 Prepare feed is step 1 and has ports in and out; S2 Condition feed is step 2 and has ports in and out; S1 then S2 is the main sequence."
+      },
+      "step": {
+        "id": "routeStep.S1",
+        "label": "S1",
+        "order": 1,
+        "evidence": {
+          "source_id": "src.synthetic",
+          "basis": "text",
+          "locator": {
+            "figure": "Synthetic Figure 1",
+            "section": "Technical route",
+            "paragraph": "R2"
+          },
+          "quote": "S1 Prepare feed is step 1 and has ports in and out; S2 Condition feed is step 2 and has ports in and out; S1 then S2 is the main sequence."
+        }
+      }
+    },
+    {
+      "id": "step.S2",
+      "kind": "process",
+      "label": "S2 Condition feed",
+      "panel": "panel.B",
+      "ports": [
+        {
+          "id": "in",
+          "label": "in",
+          "side": "N",
+          "offset": 0.5,
+          "flow": "sequence",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Technical route",
+              "paragraph": "R2"
+            },
+            "quote": "S1 Prepare feed is step 1 and has ports in and out; S2 Condition feed is step 2 and has ports in and out; S1 then S2 is the main sequence."
+          }
+        },
+        {
+          "id": "out",
+          "label": "out",
+          "side": "E",
+          "offset": 0.5,
+          "flow": "sequence",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Technical route",
+              "paragraph": "R2"
+            },
+            "quote": "S1 Prepare feed is step 1 and has ports in and out; S2 Condition feed is step 2 and has ports in and out; S1 then S2 is the main sequence."
+          }
+        }
+      ],
+      "x": 725,
+      "y": 320,
+      "width": 140,
+      "height": 90,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Technical route",
+          "paragraph": "R2"
+        },
+        "quote": "S1 Prepare feed is step 1 and has ports in and out; S2 Condition feed is step 2 and has ports in and out; S1 then S2 is the main sequence."
+      },
+      "step": {
+        "id": "routeStep.S2",
+        "label": "S2",
+        "order": 2,
+        "evidence": {
+          "source_id": "src.synthetic",
+          "basis": "text",
+          "locator": {
+            "figure": "Synthetic Figure 1",
+            "section": "Technical route",
+            "paragraph": "R2"
+          },
+          "quote": "S1 Prepare feed is step 1 and has ports in and out; S2 Condition feed is step 2 and has ports in and out; S1 then S2 is the main sequence."
+        }
+      }
+    },
+    {
+      "id": "step.S3",
+      "kind": "process",
+      "label": "S3 Run reaction",
+      "panel": "panel.B",
+      "ports": [
+        {
+          "id": "in",
+          "label": "in",
+          "side": "W",
+          "offset": 0.5,
+          "flow": "sequence",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Technical route",
+              "paragraph": "R4"
+            },
+            "quote": "S3 Run reaction is step 3 and has ports in, out, and repeat; S4 Analyze product is step 4 and has ports in and out; S2 then S3 and S3 then S4 are the main sequence."
+          }
+        },
+        {
+          "id": "out",
+          "label": "out",
+          "side": "S",
+          "offset": 0.5,
+          "flow": "sequence",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Technical route",
+              "paragraph": "R4"
+            },
+            "quote": "S3 Run reaction is step 3 and has ports in, out, and repeat; S4 Analyze product is step 4 and has ports in and out; S2 then S3 and S3 then S4 are the main sequence."
+          }
+        },
+        {
+          "id": "repeat",
+          "label": "repeat",
+          "side": "N",
+          "offset": 0.5,
+          "flow": "sequence",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Technical route",
+              "paragraph": "R4"
+            },
+            "quote": "S3 Run reaction is step 3 and has ports in, out, and repeat; S4 Analyze product is step 4 and has ports in and out; S2 then S3 and S3 then S4 are the main sequence."
+          }
+        }
+      ],
+      "x": 915,
+      "y": 170,
+      "width": 140,
+      "height": 75,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Technical route",
+          "paragraph": "R4"
+        },
+        "quote": "S3 Run reaction is step 3 and has ports in, out, and repeat; S4 Analyze product is step 4 and has ports in and out; S2 then S3 and S3 then S4 are the main sequence."
+      },
+      "step": {
+        "id": "routeStep.S3",
+        "label": "S3",
+        "order": 3,
+        "evidence": {
+          "source_id": "src.synthetic",
+          "basis": "text",
+          "locator": {
+            "figure": "Synthetic Figure 1",
+            "section": "Technical route",
+            "paragraph": "R4"
+          },
+          "quote": "S3 Run reaction is step 3 and has ports in, out, and repeat; S4 Analyze product is step 4 and has ports in and out; S2 then S3 and S3 then S4 are the main sequence."
+        }
+      }
+    },
+    {
+      "id": "step.S4",
+      "kind": "process",
+      "label": "S4 Analyze product",
+      "panel": "panel.B",
+      "ports": [
+        {
+          "id": "in",
+          "label": "in",
+          "side": "N",
+          "offset": 0.5,
+          "flow": "sequence",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Technical route",
+              "paragraph": "R4"
+            },
+            "quote": "S3 Run reaction is step 3 and has ports in, out, and repeat; S4 Analyze product is step 4 and has ports in and out; S2 then S3 and S3 then S4 are the main sequence."
+          }
+        },
+        {
+          "id": "out",
+          "label": "out",
+          "side": "E",
+          "offset": 0.5,
+          "flow": "sequence",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Technical route",
+              "paragraph": "R4"
+            },
+            "quote": "S3 Run reaction is step 3 and has ports in, out, and repeat; S4 Analyze product is step 4 and has ports in and out; S2 then S3 and S3 then S4 are the main sequence."
+          }
+        }
+      ],
+      "x": 915,
+      "y": 320,
+      "width": 140,
+      "height": 75,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Technical route",
+          "paragraph": "R4"
+        },
+        "quote": "S3 Run reaction is step 3 and has ports in, out, and repeat; S4 Analyze product is step 4 and has ports in and out; S2 then S3 and S3 then S4 are the main sequence."
+      },
+      "step": {
+        "id": "routeStep.S4",
+        "label": "S4",
+        "order": 4,
+        "evidence": {
+          "source_id": "src.synthetic",
+          "basis": "text",
+          "locator": {
+            "figure": "Synthetic Figure 1",
+            "section": "Technical route",
+            "paragraph": "R4"
+          },
+          "quote": "S3 Run reaction is step 3 and has ports in, out, and repeat; S4 Analyze product is step 4 and has ports in and out; S2 then S3 and S3 then S4 are the main sequence."
+        }
+      }
+    },
+    {
+      "id": "step.S5",
+      "kind": "decision",
+      "label": "S5 Assay decision",
+      "panel": "panel.B",
+      "ports": [
+        {
+          "id": "in",
+          "label": "in",
+          "side": "W",
+          "offset": 0.5,
+          "flow": "sequence",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Technical route",
+              "paragraph": "R6"
+            },
+            "quote": "S5 Assay decision is step 5 and has ports in, pass, and fail; S6 Release product is step 6 and has port in; S4 then S5 is the main sequence."
+          }
+        },
+        {
+          "id": "pass",
+          "label": "pass",
+          "side": "E",
+          "offset": 0.5,
+          "flow": "sequence",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Technical route",
+              "paragraph": "R6"
+            },
+            "quote": "S5 Assay decision is step 5 and has ports in, pass, and fail; S6 Release product is step 6 and has port in; S4 then S5 is the main sequence."
+          }
+        },
+        {
+          "id": "fail",
+          "label": "fail",
+          "side": "S",
+          "offset": 0.5,
+          "flow": "sequence",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Technical route",
+              "paragraph": "R6"
+            },
+            "quote": "S5 Assay decision is step 5 and has ports in, pass, and fail; S6 Release product is step 6 and has port in; S4 then S5 is the main sequence."
+          }
+        }
+      ],
+      "x": 1110,
+      "y": 190,
+      "width": 130,
+      "height": 110,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Technical route",
+          "paragraph": "R6"
+        },
+        "quote": "S5 Assay decision is step 5 and has ports in, pass, and fail; S6 Release product is step 6 and has port in; S4 then S5 is the main sequence."
+      },
+      "step": {
+        "id": "routeStep.S5",
+        "label": "S5",
+        "order": 5,
+        "evidence": {
+          "source_id": "src.synthetic",
+          "basis": "text",
+          "locator": {
+            "figure": "Synthetic Figure 1",
+            "section": "Technical route",
+            "paragraph": "R6"
+          },
+          "quote": "S5 Assay decision is step 5 and has ports in, pass, and fail; S6 Release product is step 6 and has port in; S4 then S5 is the main sequence."
+        }
+      }
+    },
+    {
+      "id": "step.S6",
+      "kind": "terminus",
+      "label": "S6 Release product",
+      "panel": "panel.B",
+      "ports": [
+        {
+          "id": "in",
+          "label": "in",
+          "side": "N",
+          "offset": 0.5,
+          "flow": "sequence",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "basis": "text",
+            "locator": {
+              "figure": "Synthetic Figure 1",
+              "section": "Technical route",
+              "paragraph": "R6"
+            },
+            "quote": "S5 Assay decision is step 5 and has ports in, pass, and fail; S6 Release product is step 6 and has port in; S4 then S5 is the main sequence."
+          }
+        }
+      ],
+      "x": 1200,
+      "y": 350,
+      "width": 140,
+      "height": 75,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Technical route",
+          "paragraph": "R6"
+        },
+        "quote": "S5 Assay decision is step 5 and has ports in, pass, and fail; S6 Release product is step 6 and has port in; S4 then S5 is the main sequence."
+      },
+      "step": {
+        "id": "routeStep.S6",
+        "label": "S6",
+        "order": 6,
+        "evidence": {
+          "source_id": "src.synthetic",
+          "basis": "text",
+          "locator": {
+            "figure": "Synthetic Figure 1",
+            "section": "Technical route",
+            "paragraph": "R6"
+          },
+          "quote": "S5 Assay decision is step 5 and has ports in, pass, and fail; S6 Release product is step 6 and has port in; S4 then S5 is the main sequence."
+        }
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "flow.feed",
+      "flow": "material",
+      "connector": "tube",
+      "direction": "from_to",
+      "role": "main",
+      "from": {
+        "component": "comp.F101",
+        "port": "out"
+      },
+      "to": {
+        "component": "comp.P101",
+        "port": "in"
+      },
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A1"
+        },
+        "quote": "F-101 Feed reservoir has port out; material flows by tube from F-101.out to P-101.in."
+      },
+      "waypoints": [],
+      "cross_panel": false
+    },
+    {
+      "id": "flow.pump",
+      "flow": "material",
+      "connector": "tube",
+      "direction": "from_to",
+      "role": "main",
+      "from": {
+        "component": "comp.P101",
+        "port": "out"
+      },
+      "to": {
+        "component": "comp.V101",
+        "port": "in"
+      },
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A2"
+        },
+        "quote": "P-101 Feed pump has ports in, out, and recycle; material flows by tube from P-101.out to V-101.in."
+      },
+      "waypoints": [],
+      "cross_panel": false
+    },
+    {
+      "id": "flow.isolation",
+      "flow": "material",
+      "connector": "tube",
+      "direction": "from_to",
+      "role": "main",
+      "from": {
+        "component": "comp.V101",
+        "port": "out"
+      },
+      "to": {
+        "component": "comp.R101",
+        "port": "feed"
+      },
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A3"
+        },
+        "quote": "V-101 Isolation valve has ports in and out; material flows by tube from V-101.out to R-101.feed."
+      },
+      "waypoints": [],
+      "cross_panel": false
+    },
+    {
+      "id": "flow.reactorOut",
+      "flow": "material",
+      "connector": "pipe",
+      "direction": "from_to",
+      "role": "main",
+      "from": {
+        "component": "comp.R101",
+        "port": "product"
+      },
+      "to": {
+        "component": "comp.S101",
+        "port": "in"
+      },
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A4"
+        },
+        "quote": "R-101 Jacketed reactor has ports feed, product, recycle, and heat; material flows by pipe from R-101.product to S-101.in."
+      },
+      "waypoints": [],
+      "cross_panel": false
+    },
+    {
+      "id": "flow.product",
+      "flow": "material",
+      "connector": "pipe",
+      "direction": "from_to",
+      "role": "branch",
+      "from": {
+        "component": "comp.S101",
+        "port": "product"
+      },
+      "to": {
+        "component": "comp.D101",
+        "port": "in"
+      },
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A5"
+        },
+        "quote": "S-101 Outlet splitter has ports in, product, and recycle; material flows by pipe from S-101.product to D-101.in as the product branch."
+      },
+      "waypoints": [],
+      "cross_panel": false,
+      "role_evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A5"
+        },
+        "quote": "S-101 Outlet splitter has ports in, product, and recycle; material flows by pipe from S-101.product to D-101.in as the product branch."
+      }
+    },
+    {
+      "id": "flow.recycle",
+      "flow": "material",
+      "connector": "pipe",
+      "direction": "from_to",
+      "role": "recycle",
+      "from": {
+        "component": "comp.S101",
+        "port": "recycle"
+      },
+      "to": {
+        "component": "comp.P101",
+        "port": "recycle"
+      },
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A7"
+        },
+        "quote": "Material flows by pipe from S-101.recycle to P-101.recycle as a recycle return to the pump."
+      },
+      "waypoints": [
+        {
+          "x": 490,
+          "y": 367
+        },
+        {
+          "x": 490,
+          "y": 290
+        },
+        {
+          "x": 285,
+          "y": 290
+        }
+      ],
+      "cross_panel": false,
+      "role_evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A7"
+        },
+        "quote": "Material flows by pipe from S-101.recycle to P-101.recycle as a recycle return to the pump."
+      }
+    },
+    {
+      "id": "flow.sensor",
+      "flow": "information",
+      "connector": "cable",
+      "direction": "from_to",
+      "role": "main",
+      "from": {
+        "component": "comp.T101",
+        "port": "out"
+      },
+      "to": {
+        "component": "comp.C101",
+        "port": "in"
+      },
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A8"
+        },
+        "quote": "T-101 Temperature sensor has port out; information travels by cable from T-101.out to C-101.in."
+      },
+      "waypoints": [
+        {
+          "x": 300,
+          "y": 357
+        },
+        {
+          "x": 300,
+          "y": 430
+        },
+        {
+          "x": 160,
+          "y": 430
+        }
+      ],
+      "cross_panel": false
+    },
+    {
+      "id": "flow.control",
+      "flow": "information",
+      "connector": "cable",
+      "direction": "from_to",
+      "role": "main",
+      "from": {
+        "component": "comp.C101",
+        "port": "out"
+      },
+      "to": {
+        "component": "comp.H101",
+        "port": "control"
+      },
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A9"
+        },
+        "quote": "C-101 Flow controller has ports in and out; information travels by cable from C-101.out to H-101.control."
+      },
+      "waypoints": [
+        {
+          "x": 10,
+          "y": 510
+        },
+        {
+          "x": 10,
+          "y": 60
+        },
+        {
+          "x": 395,
+          "y": 60
+        }
+      ],
+      "cross_panel": false
+    },
+    {
+      "id": "flow.power",
+      "flow": "energy",
+      "connector": "wire",
+      "direction": "from_to",
+      "role": "main",
+      "from": {
+        "component": "comp.PSU101",
+        "port": "out"
+      },
+      "to": {
+        "component": "comp.H101",
+        "port": "power"
+      },
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A10"
+        },
+        "quote": "H-101 Electric heater has ports control, power, and out; PSU-101 Power supply has port out; energy travels by wire from PSU-101.out to H-101.power."
+      },
+      "waypoints": [],
+      "cross_panel": false
+    },
+    {
+      "id": "flow.heat",
+      "flow": "energy",
+      "connector": "channel",
+      "direction": "from_to",
+      "role": "main",
+      "from": {
+        "component": "comp.H101",
+        "port": "out"
+      },
+      "to": {
+        "component": "comp.R101",
+        "port": "heat"
+      },
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A11"
+        },
+        "quote": "Energy travels by channel from H-101.out to R-101.heat; H-101 heats R-101 at 80 °C."
+      },
+      "waypoints": [
+        {
+          "x": 575,
+          "y": 142.5
+        }
+      ],
+      "cross_panel": false
+    },
+    {
+      "id": "route.prepare",
+      "flow": "sequence",
+      "connector": "route",
+      "direction": "from_to",
+      "role": "main",
+      "from": {
+        "component": "step.S1",
+        "port": "out"
+      },
+      "to": {
+        "component": "step.S2",
+        "port": "in"
+      },
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Technical route",
+          "paragraph": "R2"
+        },
+        "quote": "S1 Prepare feed is step 1 and has ports in and out; S2 Condition feed is step 2 and has ports in and out; S1 then S2 is the main sequence."
+      },
+      "waypoints": [],
+      "cross_panel": false
+    },
+    {
+      "id": "route.condition",
+      "flow": "sequence",
+      "connector": "route",
+      "direction": "from_to",
+      "role": "main",
+      "from": {
+        "component": "step.S2",
+        "port": "out"
+      },
+      "to": {
+        "component": "step.S3",
+        "port": "in"
+      },
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Technical route",
+          "paragraph": "R4"
+        },
+        "quote": "S3 Run reaction is step 3 and has ports in, out, and repeat; S4 Analyze product is step 4 and has ports in and out; S2 then S3 and S3 then S4 are the main sequence."
+      },
+      "waypoints": [
+        {
+          "x": 890,
+          "y": 365
+        },
+        {
+          "x": 890,
+          "y": 207
+        }
+      ],
+      "cross_panel": false
+    },
+    {
+      "id": "route.react",
+      "flow": "sequence",
+      "connector": "route",
+      "direction": "from_to",
+      "role": "main",
+      "from": {
+        "component": "step.S3",
+        "port": "out"
+      },
+      "to": {
+        "component": "step.S4",
+        "port": "in"
+      },
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Technical route",
+          "paragraph": "R4"
+        },
+        "quote": "S3 Run reaction is step 3 and has ports in, out, and repeat; S4 Analyze product is step 4 and has ports in and out; S2 then S3 and S3 then S4 are the main sequence."
+      },
+      "waypoints": [],
+      "cross_panel": false
+    },
+    {
+      "id": "route.assay",
+      "flow": "sequence",
+      "connector": "route",
+      "direction": "from_to",
+      "role": "main",
+      "from": {
+        "component": "step.S4",
+        "port": "out"
+      },
+      "to": {
+        "component": "step.S5",
+        "port": "in"
+      },
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Technical route",
+          "paragraph": "R6"
+        },
+        "quote": "S5 Assay decision is step 5 and has ports in, pass, and fail; S6 Release product is step 6 and has port in; S4 then S5 is the main sequence."
+      },
+      "waypoints": [
+        {
+          "x": 1065,
+          "y": 357
+        },
+        {
+          "x": 1065,
+          "y": 245
+        }
+      ],
+      "cross_panel": false
+    },
+    {
+      "id": "route.release",
+      "flow": "sequence",
+      "connector": "route",
+      "direction": "from_to",
+      "role": "branch",
+      "from": {
+        "component": "step.S5",
+        "port": "pass"
+      },
+      "to": {
+        "component": "step.S6",
+        "port": "in"
+      },
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Technical route",
+          "paragraph": "R7"
+        },
+        "quote": "If assay passes, S5 branches to S6 Release product."
+      },
+      "waypoints": [
+        {
+          "x": 1270,
+          "y": 245
+        }
+      ],
+      "cross_panel": false,
+      "role_evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Technical route",
+          "paragraph": "R7"
+        },
+        "quote": "If assay passes, S5 branches to S6 Release product."
+      }
+    },
+    {
+      "id": "route.feedback",
+      "flow": "sequence",
+      "connector": "route",
+      "direction": "from_to",
+      "role": "feedback",
+      "from": {
+        "component": "step.S5",
+        "port": "fail"
+      },
+      "to": {
+        "component": "step.S3",
+        "port": "repeat"
+      },
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Technical route",
+          "paragraph": "R8"
+        },
+        "quote": "If assay fails, S5 repeats S3 Run reaction as feedback."
+      },
+      "waypoints": [
+        {
+          "x": 1175,
+          "y": 470
+        },
+        {
+          "x": 1360,
+          "y": 470
+        },
+        {
+          "x": 1360,
+          "y": 110
+        },
+        {
+          "x": 1085,
+          "y": 110
+        },
+        {
+          "x": 1085,
+          "y": 158
+        },
+        {
+          "x": 985,
+          "y": 158
+        }
+      ],
+      "cross_panel": false,
+      "role_evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Technical route",
+          "paragraph": "R8"
+        },
+        "quote": "If assay fails, S5 repeats S3 Run reaction as feedback."
+      }
+    }
+  ],
+  "conditions": [
+    {
+      "id": "condition.valveOpen",
+      "text": "V-101 Isolation valve is open during feed",
+      "target_type": "component",
+      "target_id": "comp.V101",
+      "x": 45,
+      "y": 300,
+      "width": 220,
+      "height": 40,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A13"
+        },
+        "quote": "V-101 Isolation valve is open during feed."
+      }
+    },
+    {
+      "id": "condition.temperature",
+      "text": "H-101 heats R-101 at 80 °C",
+      "target_type": "connection",
+      "target_id": "flow.heat",
+      "x": 500,
+      "y": 90,
+      "width": 150,
+      "height": 40,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Apparatus",
+          "paragraph": "A11"
+        },
+        "quote": "Energy travels by channel from H-101.out to R-101.heat; H-101 heats R-101 at 80 °C."
+      }
+    },
+    {
+      "id": "condition.pass",
+      "text": "If assay passes",
+      "target_type": "connection",
+      "target_id": "route.release",
+      "x": 1200,
+      "y": 500,
+      "width": 170,
+      "height": 45,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Technical route",
+          "paragraph": "R7"
+        },
+        "quote": "If assay passes, S5 branches to S6 Release product."
+      }
+    },
+    {
+      "id": "condition.fail",
+      "text": "If assay fails",
+      "target_type": "connection",
+      "target_id": "route.feedback",
+      "x": 900,
+      "y": 500,
+      "width": 220,
+      "height": 45,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "basis": "text",
+        "locator": {
+          "figure": "Synthetic Figure 1",
+          "section": "Technical route",
+          "paragraph": "R8"
+        },
+        "quote": "If assay fails, S5 repeats S3 Run reaction as feedback."
+      }
+    }
+  ],
+  "issues": [],
+  "revisions": [],
+  "legend": {
+    "id": "legend.main",
+    "x": 20,
+    "y": 670,
+    "width": 1380,
+    "height": 210,
+    "columns": 3
+  }
+}

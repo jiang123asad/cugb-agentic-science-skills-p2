@@ -1,0 +1,266 @@
+{
+  "schema_version": "1.0",
+  "case_id": "synthetic-paper-talk-001",
+  "synthetic": true,
+  "mode": "create",
+  "audience": "Synthetic graduate methods class",
+  "duration_minutes": 7,
+  "reserved_qa_seconds": 40,
+  "slide_count": 7,
+  "template_path": "template.pptx",
+  "sources": [
+    {
+      "id": "paper",
+      "path": "synthetic_paper.md",
+      "kind": "paper_text",
+      "title": "Synthetic Buffer Scheduling Study",
+      "sha256": "def59835b86dd5cf161726993400139fb4b2d775f69fa360316eb917b5f90262"
+    }
+  ],
+  "slides": [
+    {
+      "slide_id": "s01-title",
+      "action": "create",
+      "stage": "title",
+      "layout": "Title Slide",
+      "font": {"title_size_pt": 32, "body_size_pt": 20},
+      "time_seconds": 30,
+      "claim": {
+        "text": "Synthetic Buffer Scheduling Study",
+        "strength": "direct",
+        "evidence_ids": ["e-title"]
+      },
+      "bullets": [],
+      "evidence": [
+        {
+          "id": "e-title",
+          "source_id": "paper",
+          "locator": {"section": "Title", "paragraph": 1, "lines": "1-1"},
+          "source_text": "# Synthetic Buffer Scheduling Study",
+          "strength": "direct"
+        }
+      ],
+      "speaker_notes": {
+        "talk_track": "Frame this as a deliberately synthetic methods exercise. The emphasis is on traceable slide construction rather than on claiming a real systems advance.",
+        "transition": "Move next to the precise comparison the toy study sets up.",
+        "caveats": "No real experiments or organizer materials are used in this fixture."
+      }
+    },
+    {
+      "slide_id": "s02-question",
+      "action": "create",
+      "stage": "question",
+      "layout": "Title and Content",
+      "font": {"title_size_pt": 24, "body_size_pt": 20, "caption_size_pt": 12},
+      "time_seconds": 50,
+      "claim": {
+        "text": "Does credit-aware scheduling reduce delay at fixed workload?",
+        "strength": "direct",
+        "evidence_ids": ["e-question"]
+      },
+      "bullets": [
+        {"text": "Two queues are simulated in the toy setting.", "level": 0, "evidence_ids": ["e-question"]}
+      ],
+      "evidence": [
+        {
+          "id": "e-question",
+          "source_id": "paper",
+          "locator": {"section": "Abstract", "paragraph": 1, "lines": "3-3"},
+          "source_text": "This synthetic study asks whether a credit-aware scheduler can reduce queueing delay in a two-queue toy simulation without changing the served workload.",
+          "strength": "direct"
+        }
+      ],
+      "speaker_notes": {
+        "talk_track": "Define the comparison before showing any outcome. Both schedulers must receive the same work, so delay is the only outcome being discussed here.",
+        "transition": "The comparison matters because the earlier toy description leaves one procedural factor unisolated.",
+        "caveats": "The question is confined to the synthetic two-queue simulation."
+      }
+    },
+    {
+      "slide_id": "s03-gap",
+      "action": "create",
+      "stage": "gap",
+      "layout": "Title and Content",
+      "font": {"title_size_pt": 24, "body_size_pt": 20, "caption_size_pt": 12},
+      "time_seconds": 50,
+      "claim": {
+        "text": "Prior toy comparisons did not isolate credit updates on a shared trace.",
+        "strength": "direct",
+        "evidence_ids": ["e-gap"]
+      },
+      "bullets": [
+        {"text": "Fixed and round-robin scheduling were compared, but credit updates were not isolated.", "level": 0, "evidence_ids": ["e-gap"]}
+      ],
+      "evidence": [
+        {
+          "id": "e-gap",
+          "source_id": "paper",
+          "locator": {"section": "Abstract", "paragraph": 2, "lines": "4-4"},
+          "source_text": "Prior toy descriptions compare fixed and round-robin scheduling but do not isolate the effect of credit updates under the same arrival trace.",
+          "strength": "direct"
+        }
+      ],
+      "speaker_notes": {
+        "talk_track": "Use this gap to explain why the method slide holds arrivals constant. Avoid turning the gap into a claim that all prior scheduling research is incomplete.",
+        "transition": "Next, identify the minimal procedural control used to address that narrow gap.",
+        "caveats": "The gap statement refers only to the prior toy descriptions named in this fixture."
+      }
+    },
+    {
+      "slide_id": "s04-method",
+      "action": "create",
+      "stage": "method",
+      "layout": "Title and Content",
+      "font": {"title_size_pt": 24, "body_size_pt": 20, "caption_size_pt": 12},
+      "time_seconds": 65,
+      "claim": {
+        "text": "A 4 ms quantum and shared arrivals isolate credit updates.",
+        "strength": "direct",
+        "evidence_ids": ["e-method", "e-control"]
+      },
+      "bullets": [
+        {"text": "Credits are updated after each quantum.", "level": 0, "evidence_ids": ["e-method"]},
+        {"text": "Both conditions use one seeded synthetic trace and the same workload.", "level": 0, "evidence_ids": ["e-control"]}
+      ],
+      "evidence": [
+        {
+          "id": "e-method",
+          "source_id": "paper",
+          "locator": {"section": "Methods", "paragraph": 1, "lines": "6-6"},
+          "source_text": "The simulator serves two queues with a fixed quantum of 4 ms and updates credits after each quantum.",
+          "strength": "direct"
+        },
+        {
+          "id": "e-control",
+          "source_id": "paper",
+          "locator": {"section": "Methods", "paragraph": 2, "lines": "7-7"},
+          "source_text": "Both scheduling conditions use the same seeded synthetic arrival trace and the same served workload.",
+          "strength": "direct"
+        }
+      ],
+      "speaker_notes": {
+        "talk_track": "Walk through the controls in temporal order: common arrivals, common workload, fixed quantum, then the credit update. This explains the comparison without adding an unreported architecture diagram.",
+        "transition": "With those controls established, show the single descriptive outcome and its units.",
+        "caveats": "No implementation language, statistical test, or additional parameter is reported in the toy source."
+      }
+    },
+    {
+      "slide_id": "s05-result",
+      "action": "create",
+      "stage": "result",
+      "layout": "Title and Content",
+      "font": {"title_size_pt": 24, "body_size_pt": 20, "caption_size_pt": 12},
+      "time_seconds": 75,
+      "body_placeholder_idx": 1,
+      "body_bounds_inches": {"x": 0.7, "y": 1.55, "width": 5.1, "height": 4.45},
+      "claim": {
+        "text": "Median delay is 24 ms versus 16 ms in the synthetic trace.",
+        "strength": "direct",
+        "evidence_ids": ["e-result"]
+      },
+      "bullets": [
+        {"text": "The comparison uses the same synthetic arrivals.", "level": 0, "evidence_ids": ["e-result"]},
+        {"text": "This is descriptive; no statistical significance is claimed.", "level": 0, "evidence_ids": ["e-result-caveat"]}
+      ],
+      "visual": {
+        "kind": "source_image",
+        "path": "synthetic_figure.ppm",
+        "sha256": "efcb5e4e210eeebd8ee843b73ddd4165a44c48ece367370dd199af9fc6143490",
+        "source_id": "paper",
+        "evidence_ids": ["e-result-figure"],
+        "caption": "Figure 1 — synthetic delay comparison; source fixture.",
+        "alt_text": "Two simple synthetic bars, with the fixed-priority bar taller than the credit-aware bar.",
+        "bounds_inches": {"x": 6.15, "y": 1.75, "width": 3.15, "height": 3.25}
+      },
+      "evidence": [
+        {
+          "id": "e-result",
+          "source_id": "paper",
+          "locator": {"section": "Results", "paragraph": 1, "figure": "Figure 1", "lines": "9-9"},
+          "source_text": "Figure 1 shows a toy trace in which median queueing delay is 24 ms for fixed priority and 16 ms for credit-aware scheduling under the same synthetic arrivals.",
+          "strength": "direct"
+        },
+        {
+          "id": "e-result-caveat",
+          "source_id": "paper",
+          "locator": {"section": "Results", "paragraph": 2, "lines": "10-10"},
+          "source_text": "The difference is descriptive for this single trace; no statistical significance is claimed.",
+          "strength": "direct"
+        },
+        {
+          "id": "e-result-figure",
+          "source_id": "paper",
+          "locator": {"section": "Figure caption", "paragraph": 1, "figure": "Figure 1", "lines": "16-16"},
+          "source_text": "Figure 1. Synthetic two-queue delay comparison; bars encode 24 ms and 16 ms median delay under the fixed-priority and credit-aware conditions, respectively.",
+          "strength": "direct"
+        }
+      ],
+      "speaker_notes": {
+        "talk_track": "Name the condition before the value, then point to the corresponding bar. Keep milliseconds attached to both values and state explicitly that the figure summarizes one seeded toy trace.",
+        "transition": "That bounded description leads directly to what the trace cannot establish.",
+        "caveats": "Do not convert the observed difference into an effect size, percentage improvement, or significance claim."
+      }
+    },
+    {
+      "slide_id": "s06-limitation",
+      "action": "create",
+      "stage": "limitation",
+      "layout": "Title and Content",
+      "font": {"title_size_pt": 24, "body_size_pt": 20, "caption_size_pt": 12},
+      "time_seconds": 55,
+      "claim": {
+        "text": "One synthetic trace does not establish real-system performance.",
+        "strength": "direct",
+        "evidence_ids": ["e-limit"]
+      },
+      "bullets": [
+        {"text": "The source reports no real-system evaluation.", "level": 0, "evidence_ids": ["e-limit"]}
+      ],
+      "evidence": [
+        {
+          "id": "e-limit",
+          "source_id": "paper",
+          "locator": {"section": "Limitations", "paragraph": 1, "lines": "12-12"},
+          "source_text": "The study uses one synthetic arrival trace and does not establish performance on real systems.",
+          "strength": "direct"
+        }
+      ],
+      "speaker_notes": {
+        "talk_track": "Treat this limitation as a boundary on interpretation, not as a minor footnote. If asked about deployment, state that the supplied source contains no such evaluation.",
+        "transition": "The conclusion therefore needs to preserve the toy-simulation scope.",
+        "caveats": "Absence of a reported real-system result is not evidence that such a result could never be obtained."
+      }
+    },
+    {
+      "slide_id": "s07-conclusion",
+      "action": "create",
+      "stage": "conclusion",
+      "layout": "Title and Content",
+      "font": {"title_size_pt": 24, "body_size_pt": 20, "caption_size_pt": 12},
+      "time_seconds": 55,
+      "claim": {
+        "text": "The result supports a toy-simulation observation, not broad effectiveness.",
+        "strength": "supported",
+        "evidence_ids": ["e-conclusion"]
+      },
+      "bullets": [
+        {"text": "Credit updates are associated with lower observed delay only within this toy simulation.", "level": 0, "evidence_ids": ["e-conclusion"]}
+      ],
+      "evidence": [
+        {
+          "id": "e-conclusion",
+          "source_id": "paper",
+          "locator": {"section": "Conclusion", "paragraph": 1, "lines": "14-14"},
+          "source_text": "Within this toy simulation, credit updates are associated with lower observed delay, but broader effectiveness remains untested.",
+          "strength": "supported"
+        }
+      ],
+      "speaker_notes": {
+        "talk_track": "Close by reconnecting the narrow question, controlled comparison, and bounded outcome. Offer the evidence map as the route for checking each statement rather than adding a new claim.",
+        "transition": "End the timed talk and invite questions about the fixture or the evidence-mapping process.",
+        "caveats": "Broader effectiveness remains untested; no future result is implied."
+      }
+    }
+  ],
+  "issues": []
+}

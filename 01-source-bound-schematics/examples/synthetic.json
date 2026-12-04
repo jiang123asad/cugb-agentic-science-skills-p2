@@ -1,0 +1,176 @@
+{
+  "schema_version": "1.0",
+  "synthetic_example": true,
+  "figure": {
+    "id": "figure.synthetic",
+    "title": "Synthetic two-step mechanism",
+    "width": 900,
+    "height": 520,
+    "background": "#FFFFFF",
+    "font_family": "Arial",
+    "font_size": 16,
+    "source": {
+      "file": "synthetic-source.md",
+      "section": "Minimal mechanism",
+      "lines": "3",
+      "quote": "Figure title: Synthetic two-step mechanism."
+    }
+  },
+  "groups": [
+    {
+      "id": "group.extracellular",
+      "label": "Extracellular region",
+      "x": 40,
+      "y": 90,
+      "width": 330,
+      "height": 320,
+      "children": ["node.ligand"],
+      "fill": "#EFF6FF",
+      "stroke": "#2563EB",
+      "source": {
+        "file": "synthetic-source.md",
+        "section": "Minimal mechanism",
+        "lines": "5",
+        "quote": "The extracellular region contains Ligand L."
+      }
+    },
+    {
+      "id": "group.cell",
+      "label": "Cell",
+      "x": 430,
+      "y": 90,
+      "width": 430,
+      "height": 320,
+      "children": ["node.receptor", "node.response"],
+      "fill": "#F0FDF4",
+      "stroke": "#16A34A",
+      "source": {
+        "file": "synthetic-source.md",
+        "section": "Minimal mechanism",
+        "lines": "6",
+        "quote": "The cell contains Receptor R and Response Y."
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "node.ligand",
+      "label": "Ligand L",
+      "x": 90,
+      "y": 225,
+      "width": 170,
+      "height": 70,
+      "shape": "rounded",
+      "fill": "#DBEAFE",
+      "stroke": "#2563EB",
+      "source": {
+        "file": "synthetic-source.md",
+        "section": "Minimal mechanism",
+        "lines": "5",
+        "quote": "The extracellular region contains Ligand L."
+      }
+    },
+    {
+      "id": "node.receptor",
+      "label": "Receptor R",
+      "x": 480,
+      "y": 145,
+      "width": 170,
+      "height": 70,
+      "shape": "rounded",
+      "fill": "#DCFCE7",
+      "stroke": "#16A34A",
+      "source": {
+        "file": "synthetic-source.md",
+        "section": "Minimal mechanism",
+        "lines": "6",
+        "quote": "The cell contains Receptor R and Response Y."
+      }
+    },
+    {
+      "id": "node.response",
+      "label": "Response Y",
+      "x": 640,
+      "y": 305,
+      "width": 170,
+      "height": 70,
+      "shape": "rounded",
+      "fill": "#DCFCE7",
+      "stroke": "#16A34A",
+      "source": {
+        "file": "synthetic-source.md",
+        "section": "Minimal mechanism",
+        "lines": "6",
+        "quote": "The cell contains Receptor R and Response Y."
+      }
+    }
+  ],
+  "relation_types": [
+    {
+      "id": "relation.activation",
+      "label": "activates",
+      "semantics": "directed",
+      "color": "#1D4ED8",
+      "width": 2.5,
+      "source": {
+        "file": "synthetic-source.md",
+        "section": "Minimal mechanism",
+        "lines": "7",
+        "quote": "Ligand L activates Receptor R."
+      }
+    },
+    {
+      "id": "relation.inhibition",
+      "label": "inhibits",
+      "semantics": "inhibition",
+      "color": "#B91C1C",
+      "width": 2.5,
+      "source": {
+        "file": "synthetic-source.md",
+        "section": "Minimal mechanism",
+        "lines": "8",
+        "quote": "Receptor R inhibits Response Y."
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge.ligand_receptor",
+      "type": "relation.activation",
+      "from": "node.ligand",
+      "to": "node.receptor",
+      "label": "activates",
+      "label_x": 360,
+      "label_y": 205,
+      "source": {
+        "file": "synthetic-source.md",
+        "section": "Minimal mechanism",
+        "lines": "7",
+        "quote": "Ligand L activates Receptor R."
+      }
+    },
+    {
+      "id": "edge.receptor_response",
+      "type": "relation.inhibition",
+      "from": "node.receptor",
+      "to": "node.response",
+      "label": "inhibits",
+      "label_x": 625,
+      "label_y": 275,
+      "source": {
+        "file": "synthetic-source.md",
+        "section": "Minimal mechanism",
+        "lines": "8",
+        "quote": "Receptor R inhibits Response Y."
+      }
+    }
+  ],
+  "legend": {
+    "id": "legend.relations",
+    "x": 40,
+    "y": 425,
+    "width": 820,
+    "row_height": 27,
+    "font_size": 14
+  }
+}

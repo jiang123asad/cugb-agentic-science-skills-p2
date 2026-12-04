@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/source-value-chart/mapping-ledger.schema.json",
+  "title": "Machine-readable source-value mapping ledger 1.0",
+  "type": "object",
+  "required": ["ledger_version", "spec_file", "spec_sha256", "locator_convention", "panels", "series", "marks", "omissions", "sources"],
+  "properties": {
+    "ledger_version": {"const": "1.0"},
+    "spec_file": {"type": "string"},
+    "spec_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "coordinate_convention": {"type": "string"},
+    "locator_convention": {"type": "object"},
+    "panels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["panel_id", "label", "type", "source_file", "table", "x", "y", "series_order"],
+        "properties": {
+          "panel_id": {"type": "string"},
+          "label": {"type": ["string", "null"]},
+          "type": {"enum": ["line", "scatter", "bar"]},
+          "source_file": {"type": "string"},
+          "table": {"type": "string"},
+          "x": {"$ref": "#/$defs/axisLedger"},
+          "y": {"$ref": "#/$defs/axisLedger"},
+          "series_order": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "series": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["panel_id", "series_index", "series_id", "label", "color", "marker", "label_source", "category_sources"],
+        "properties": {
+          "panel_id": {"type": "string"},
+          "series_index": {"type": "integer", "minimum": 0},
+          "series_id": {"type": "string"},
+          "label": {"type": "string"},
+          "match": {"type": ["string", "null"]},
+          "color": {"type": "string", "pattern": "^#[0-9A-F]{6}$"},
+          "marker": {"type": "string"},
+          "mark_shape": {"type": "string"},
+          "label_source": {"$ref": "#/$defs/locator"},
+          "category_sources": {"type": "array", "items": {"$ref": "#/$defs/locator"}}
+        }
+      }
+    },
+    "marks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["mark_id", "panel_id", "series_id", "mark_type", "status", "sources", "geometry"],
+        "properties": {
+          "mark_id": {"type": "string"},
+          "panel_id": {"type": "string"},
+          "series_id": {"type": "string"},
+          "mark_type": {"enum": ["point", "line_segment", "bar", "y_error_bar", "supplied_significance_label"]},
+          "status": {"const": "drawn"},
+          "sources": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/locator"}},
+          "geometry": {"type": "object"},
+          "interpretation": {"type": "string"}
+        }
+      }
+    },
+    "omissions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["panel_id", "series_id", "status", "missing_fields", "sources", "reason"],
+        "properties": {
+          "panel_id": {"type": "string"},
+          "series_id": {"type": "string"},
+          "status": {"const": "omitted_missing"},
+          "missing_fields": {"type": "array", "items": {"enum": ["x", "y"]}},
+          "sources": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/locator"}},
+          "reason": {"type": "string"}
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["file", "sha256", "bytes", "snapshot", "table"],
+        "properties": {
+          "file": {"type": "string"},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "bytes": {"type": "integer", "minimum": 0},
+          "snapshot": {"type": "string"},
+          "table": {"type": "string"},
+          "tables": {"type": "array", "items": {"type": "string"}},
+          "declared_origin": {"type": "object"},
+          "declared_origins": {"type": "array", "items": {"type": "object"}}
+        }
+      }
+    },
+    "warnings": {"type": "array", "items": {"type": "string"}}
+  },
+  "$defs": {
+    "locator": {
+      "type": "object",
+      "required": ["role", "file", "sheet", "table", "row", "column", "cell", "raw", "value", "missing"],
+      "properties": {
+        "role": {"type": "string"},
+        "file": {"type": "string"},
+        "sheet": {"type": ["string", "null"]},
+        "table": {"type": "string"},
+        "row": {"type": ["integer", "null"]},
+        "column": {"type": ["string", "null"]},
+        "cell": {"type": "string"},
+        "raw": {"type": ["string", "null"]},
+        "value": {"type": ["string", "null"]},
+        "missing": {"type": "boolean"},
+        "value_numeric": {"type": ["string", "null"]},
+        "physical_line_end": {"type": "integer"},
+        "extracted_file": {"type": "string"},
+        "extracted_cell": {"type": "string"}
+      }
+    },
+    "axisLedger": {
+      "type": "object",
+      "required": ["label", "unit", "scale", "type", "domain", "ticks"],
+      "properties": {
+        "label": {"type": "string"},
+        "unit": {"type": ["string", "null"]},
+        "scale": {"enum": ["linear", "log", "category"]},
+        "type": {"enum": ["numeric", "category"]},
+        "categories": {"type": "array", "items": {"type": "string"}},
+        "domain": {"type": ["array", "null"]},
+        "ticks": {"type": "array"}
+      }
+    }
+  }
+}

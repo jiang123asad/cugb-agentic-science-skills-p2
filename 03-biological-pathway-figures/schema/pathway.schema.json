@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:weekly-skill:biological-mechanism-pathway:1.0",
+  "title": "Source-bound biological mechanism pathway model",
+  "type": "object",
+  "required": ["schema_version", "case_id", "title", "canvas", "sources", "compartments", "nodes", "edges"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "case_id": {"type": "string", "minLength": 1},
+    "synthetic": {"type": "boolean", "default": false},
+    "title": {"type": "string", "minLength": 1},
+    "font_family": {"type": "string", "default": "Arial, Helvetica, sans-serif"},
+    "background": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"},
+    "canvas": {"$ref": "#/$defs/canvas"},
+    "legend": {"$ref": "#/$defs/box"},
+    "sources": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/source"}},
+    "compartments": {"type": "array", "items": {"$ref": "#/$defs/compartment"}},
+    "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}},
+    "edges": {"type": "array", "items": {"$ref": "#/$defs/edge"}},
+    "issues": {"type": "array", "default": [], "items": {"$ref": "#/$defs/issue"}},
+    "revisions": {"type": "array", "default": [], "items": {"$ref": "#/$defs/revision"}}
+  },
+  "$defs": {
+    "stableId": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "canvas": {
+      "type": "object",
+      "required": ["width", "height"],
+      "properties": {"width": {"type": "number", "exclusiveMinimum": 0}, "height": {"type": "number", "exclusiveMinimum": 0}}
+    },
+    "box": {
+      "type": "object",
+      "required": ["x", "y", "width", "height"],
+      "properties": {
+        "x": {"type": "number"}, "y": {"type": "number"},
+        "width": {"type": "number", "exclusiveMinimum": 0},
+        "height": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
+    "approval": {
+      "type": "object",
+      "required": ["approved"],
+      "properties": {
+        "approved": {"type": "boolean"},
+        "approved_by": {"type": "string"},
+        "reference": {"type": "string", "description": "Explicit user/task approval locator; never agent self-approval."},
+        "note": {"type": "string"}
+      },
+      "if": {"properties": {"approved": {"const": true}}},
+      "then": {"required": ["approved_by", "reference"], "properties": {"approved_by": {"minLength": 1}, "reference": {"minLength": 1}}}
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": {"enum": ["direct", "inference"]},
+        "source_id": {"$ref": "#/$defs/stableId"},
+        "locator": {"type": "string", "description": "Page/figure/paragraph/cell/row or other precise source locator."},
+        "source_text": {"type": "string", "description": "Verbatim contiguous source excerpt; whitespace normalization is allowed by the checker."},
+        "rationale": {"type": "string"},
+        "based_on": {"type": "array", "items": {"type": "string"}},
+        "approval": {"$ref": "#/$defs/approval"}
+      },
+      "allOf": [
+        {"if": {"properties": {"status": {"const": "direct"}}}, "then": {"required": ["source_id", "locator", "source_text"], "properties": {"locator": {"minLength": 1}, "source_text": {"minLength": 1}}}},
+        {"if": {"properties": {"status": {"const": "inference"}}}, "then": {"required": ["rationale"], "properties": {"rationale": {"minLength": 1}}}}
+      ]
+    },
+    "source": {
+      "type": "object",
+      "required": ["id", "path"],
+      "properties": {
+        "id": {"$ref": "#/$defs/stableId"},
+        "path": {"type": "string", "minLength": 1, "description": "Actual local input file, not a label or substitute answer layer."},
+        "title": {"type": "string"},
+        "version": {"type": "string"},
+        "uri": {"type": "string", "description": "Optional bibliographic metadata; renderer performs no network access."},
+        "sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "compartment": {
+      "allOf": [{"$ref": "#/$defs/box"}],
+      "type": "object",
+      "required": ["id", "type", "compartment_kind", "label", "x", "y", "width", "height", "evidence"],
+      "properties": {
+        "id": {"$ref": "#/$defs/stableId"},
+        "type": {"const": "compartment"},
+        "compartment_kind": {"enum": ["extracellular", "cell", "cytosol", "nucleus", "membrane", "organelle", "other"]},
+        "label": {"type": "string", "minLength": 1},
+        "parent": {"$ref": "#/$defs/stableId"},
+        "parent_evidence": {"$ref": "#/$defs/evidence", "description": "Required direct containment statement when parent is declared."},
+        "name_evidence": {"$ref": "#/$defs/evidence", "description": "Required direct exact-name evidence when compartment evidence is inference."},
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "modification": {
+      "type": "object",
+      "required": ["text", "evidence"],
+      "properties": {"text": {"type": "string", "minLength": 1}, "evidence": {"$ref": "#/$defs/evidence"}}
+    },
+    "measurement": {
+      "type": "object",
+      "required": ["kind", "display", "evidence"],
+      "properties": {
+        "kind": {"enum": ["expression", "significance", "other"]},
+        "display": {"type": "string", "minLength": 1},
+        "value": {"type": "number"},
+        "unit": {"type": "string"},
+        "evidence": {"$ref": "#/$defs/evidence", "description": "Must be direct data evidence with row/cell/page locator; inference is rejected by pathway_tool.py."}
+      }
+    },
+    "node": {
+      "allOf": [{"$ref": "#/$defs/box"}],
+      "type": "object",
+      "required": ["id", "type", "label", "x", "y", "width", "height", "evidence"],
+      "properties": {
+        "id": {"$ref": "#/$defs/stableId"},
+        "type": {"enum": ["gene", "rna", "protein", "complex", "small_molecule", "cell_type", "process", "other"]},
+        "label": {"type": "string", "minLength": 1, "description": "Exact source-supported name; script requires it verbatim in direct source_text."},
+        "compartment": {"$ref": "#/$defs/stableId"},
+        "member_of": {"$ref": "#/$defs/stableId", "description": "Immediate complex only; no transitive membership edges are generated."},
+        "name_evidence": {"$ref": "#/$defs/evidence", "description": "Required direct exact-name evidence when entity evidence is inference."},
+        "location_evidence": {"$ref": "#/$defs/evidence", "description": "Required direct placement evidence when a physical node declares compartment."},
+        "membership_evidence": {"$ref": "#/$defs/evidence", "description": "Required direct statement for member_of; omit membership if only inferred/ambiguous."},
+        "location_role": {"enum": ["soluble", "membrane_bound", "transmembrane", "extracellular_surface", "intracellular_surface", "unknown"], "default": "soluble"},
+        "modifications": {"type": "array", "default": [], "items": {"$ref": "#/$defs/modification"}},
+        "measurements": {"type": "array", "default": [], "items": {"$ref": "#/$defs/measurement"}},
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "point": {"type": "object", "required": ["x", "y"], "properties": {"x": {"type": "number"}, "y": {"type": "number"}}},
+    "edge": {
+      "type": "object",
+      "required": ["id", "source", "target", "relation", "direction", "certainty", "evidence"],
+      "properties": {
+        "id": {"$ref": "#/$defs/stableId"},
+        "source": {"$ref": "#/$defs/stableId", "description": "Upstream entity for source_to_target."},
+        "target": {"$ref": "#/$defs/stableId", "description": "Downstream entity for source_to_target."},
+        "relation": {"enum": ["activation", "inhibition", "binding", "modification", "transport", "unknown"]},
+        "direction": {"enum": ["source_to_target", "undirected", "unknown"]},
+        "certainty": {"enum": ["certain", "uncertain"]},
+        "label": {"type": "string", "description": "Optional verbatim relation/detail text from the source."},
+        "uncertainty": {"type": "string"},
+        "points": {"type": "array", "default": [], "items": {"$ref": "#/$defs/point"}},
+        "label_position": {"$ref": "#/$defs/point"},
+        "from_compartment": {"$ref": "#/$defs/stableId"},
+        "to_compartment": {"$ref": "#/$defs/stableId"},
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "issue": {
+      "type": "object",
+      "required": ["id", "type", "status", "detail"],
+      "properties": {
+        "id": {"$ref": "#/$defs/stableId"},
+        "type": {"enum": ["missing_evidence", "ambiguous_mechanism", "export_failure", "tool_failure", "layout_issue", "data_mapping", "other"]},
+        "status": {"enum": ["open", "resolved"]},
+        "elements": {"type": "array", "items": {"$ref": "#/$defs/stableId"}},
+        "detail": {"type": "string"},
+        "resolution": {"type": "string"}
+      }
+    },
+    "revision": {
+      "type": "object",
+      "required": ["revision", "previous_model_sha256", "reason", "operations"],
+      "properties": {
+        "revision": {"type": "string"},
+        "previous_model_sha256": {"$ref": "#/$defs/sha256"},
+        "reason": {"type": "string"},
+        "timestamp_utc": {"type": ["string", "null"]},
+        "operations": {"type": "array", "items": {"type": "object"}}
+      }
+    }
+  }
+}

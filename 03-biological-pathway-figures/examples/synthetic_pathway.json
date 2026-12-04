@@ -1,0 +1,207 @@
+{
+  "schema_version": "1.0",
+  "case_id": "synthetic-not-official-83d4f050",
+  "synthetic": true,
+  "title": "SYNTHETIC Toy Receptor Mechanism (not a formal case result)",
+  "canvas": {"width": 1400, "height": 1020},
+  "font_family": "Arial, Helvetica, sans-serif",
+  "legend": {"x": 30, "y": 770, "width": 1340, "height": 230},
+  "sources": [
+    {
+      "id": "toy-source",
+      "path": "synthetic_sources.md",
+      "title": "Synthetic toy statements; not a scientific source",
+      "version": "synthetic-v1"
+    }
+  ],
+  "compartments": [
+    {
+      "id": "extracellular",
+      "type": "compartment",
+      "compartment_kind": "extracellular",
+      "label": "Extracellular",
+      "x": 40, "y": 80, "width": 1320, "height": 180,
+      "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 11", "source_text": "SyntheticCell contains PlasmaMembrane, Cytosol, and Nucleus; Extracellular surrounds SyntheticCell."}
+    },
+    {
+      "id": "cell",
+      "type": "compartment",
+      "compartment_kind": "cell",
+      "label": "SyntheticCell",
+      "x": 40, "y": 280, "width": 1320, "height": 460,
+      "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 11", "source_text": "SyntheticCell contains PlasmaMembrane, Cytosol, and Nucleus; Extracellular surrounds SyntheticCell."}
+    },
+    {
+      "id": "plasma-membrane",
+      "type": "compartment",
+      "compartment_kind": "membrane",
+      "label": "PlasmaMembrane",
+      "parent": "cell",
+      "parent_evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 11", "source_text": "SyntheticCell contains PlasmaMembrane, Cytosol, and Nucleus; Extracellular surrounds SyntheticCell."},
+      "x": 60, "y": 280, "width": 1280, "height": 50,
+      "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 4", "source_text": "ToyReceptor is a transmembrane protein in PlasmaMembrane; ToyLigand is in Extracellular."}
+    },
+    {
+      "id": "cytosol",
+      "type": "compartment",
+      "compartment_kind": "cytosol",
+      "label": "Cytosol",
+      "parent": "cell",
+      "parent_evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 11", "source_text": "SyntheticCell contains PlasmaMembrane, Cytosol, and Nucleus; Extracellular surrounds SyntheticCell."},
+      "x": 60, "y": 330, "width": 1280, "height": 390,
+      "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 11", "source_text": "SyntheticCell contains PlasmaMembrane, Cytosol, and Nucleus; Extracellular surrounds SyntheticCell."}
+    },
+    {
+      "id": "nucleus",
+      "type": "compartment",
+      "compartment_kind": "nucleus",
+      "label": "Nucleus",
+      "parent": "cell",
+      "parent_evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 11", "source_text": "SyntheticCell contains PlasmaMembrane, Cytosol, and Nucleus; Extracellular surrounds SyntheticCell."},
+      "x": 930, "y": 410, "width": 360, "height": 180,
+      "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 11", "source_text": "SyntheticCell contains PlasmaMembrane, Cytosol, and Nucleus; Extracellular surrounds SyntheticCell."}
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ligand",
+      "type": "small_molecule",
+      "label": "ToyLigand",
+      "compartment": "extracellular",
+      "location_evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 4", "source_text": "ToyReceptor is a transmembrane protein in PlasmaMembrane; ToyLigand is in Extracellular."},
+      "x": 180, "y": 140, "width": 150, "height": 60,
+      "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, lines 3-4", "source_text": "This entirely synthetic toy source states: ToyLigand binds ToyReceptor on SyntheticCell.\nToyReceptor is a transmembrane protein in PlasmaMembrane; ToyLigand is in Extracellular."}
+    },
+    {
+      "id": "receptor",
+      "type": "protein",
+      "label": "ToyReceptor",
+      "compartment": "plasma-membrane",
+      "location_evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 4", "source_text": "ToyReceptor is a transmembrane protein in PlasmaMembrane; ToyLigand is in Extracellular."},
+      "location_role": "transmembrane",
+      "x": 300, "y": 255, "width": 150, "height": 100,
+      "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 4", "source_text": "ToyReceptor is a transmembrane protein in PlasmaMembrane; ToyLigand is in Extracellular."}
+    },
+    {
+      "id": "kinase-complex",
+      "type": "complex",
+      "label": "ToyKinase:ToyAdaptor complex",
+      "compartment": "cytosol",
+      "location_evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 5", "source_text": "ToyReceptor activates ToyKinase:ToyAdaptor complex in Cytosol."},
+      "x": 450, "y": 420, "width": 330, "height": 150,
+      "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, lines 5-6", "source_text": "ToyReceptor activates ToyKinase:ToyAdaptor complex in Cytosol. ToyKinase and ToyAdaptor are members of ToyKinase:ToyAdaptor complex."}
+    },
+    {
+      "id": "kinase",
+      "type": "protein",
+      "label": "ToyKinase",
+      "member_of": "kinase-complex",
+      "membership_evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 6", "source_text": "ToyKinase and ToyAdaptor are members of ToyKinase:ToyAdaptor complex."},
+      "x": 465, "y": 470, "width": 140, "height": 60,
+      "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 6", "source_text": "ToyKinase and ToyAdaptor are members of ToyKinase:ToyAdaptor complex."}
+    },
+    {
+      "id": "adaptor",
+      "type": "protein",
+      "label": "ToyAdaptor",
+      "member_of": "kinase-complex",
+      "membership_evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 6", "source_text": "ToyKinase and ToyAdaptor are members of ToyKinase:ToyAdaptor complex."},
+      "x": 625, "y": 470, "width": 140, "height": 60,
+      "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 6", "source_text": "ToyKinase and ToyAdaptor are members of ToyKinase:ToyAdaptor complex."}
+    },
+    {
+      "id": "tf-cytosolic",
+      "type": "protein",
+      "label": "ToyTF",
+      "compartment": "cytosol",
+      "location_evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 7", "source_text": "ToyKinase:ToyAdaptor complex phosphorylates ToyTF to ToyTF-pSer9 in Cytosol."},
+      "x": 820, "y": 465, "width": 100, "height": 70,
+      "modifications": [
+        {"text": "ToyTF-pSer9", "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 7", "source_text": "ToyKinase:ToyAdaptor complex phosphorylates ToyTF to ToyTF-pSer9 in Cytosol."}}
+      ],
+      "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 7", "source_text": "ToyKinase:ToyAdaptor complex phosphorylates ToyTF to ToyTF-pSer9 in Cytosol."}
+    },
+    {
+      "id": "tf-nuclear",
+      "type": "protein",
+      "label": "ToyTF",
+      "compartment": "nucleus",
+      "location_evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 9", "source_text": "Nuclear ToyTF inhibits ToyTargetGene in Nucleus."},
+      "x": 960, "y": 465, "width": 130, "height": 60,
+      "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 9", "source_text": "Nuclear ToyTF inhibits ToyTargetGene in Nucleus."}
+    },
+    {
+      "id": "target-gene",
+      "type": "gene",
+      "label": "ToyTargetGene",
+      "compartment": "nucleus",
+      "location_evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 9", "source_text": "Nuclear ToyTF inhibits ToyTargetGene in Nucleus."},
+      "x": 1130, "y": 460, "width": 130, "height": 70,
+      "measurements": [
+        {"kind": "expression", "display": "expression = 4.2 arbitrary-units", "value": 4.2, "unit": "arbitrary-units", "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 10, synthetic data row", "source_text": "ToyTargetGene expression = 4.2 arbitrary-units in the synthetic data row."}}
+      ],
+      "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 9", "source_text": "Nuclear ToyTF inhibits ToyTargetGene in Nucleus."}
+    },
+    {
+      "id": "cell-context",
+      "type": "cell_type",
+      "label": "SyntheticCell",
+      "x": 80, "y": 620, "width": 220, "height": 60,
+      "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 3", "source_text": "This entirely synthetic toy source states: ToyLigand binds ToyReceptor on SyntheticCell."}
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-binding",
+      "source": "ligand", "target": "receptor",
+      "relation": "binding", "direction": "undirected", "certainty": "certain",
+      "label": "binds",
+      "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 3", "source_text": "This entirely synthetic toy source states: ToyLigand binds ToyReceptor on SyntheticCell."}
+    },
+    {
+      "id": "e-receptor-complex",
+      "source": "receptor", "target": "kinase-complex",
+      "relation": "activation", "direction": "source_to_target", "certainty": "certain",
+      "label": "activates",
+      "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 5", "source_text": "ToyReceptor activates ToyKinase:ToyAdaptor complex in Cytosol."}
+    },
+    {
+      "id": "e-modification",
+      "source": "kinase-complex", "target": "tf-cytosolic",
+      "relation": "modification", "direction": "source_to_target", "certainty": "certain",
+      "points": [{"x": 800, "y": 500}],
+      "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 7", "source_text": "ToyKinase:ToyAdaptor complex phosphorylates ToyTF to ToyTF-pSer9 in Cytosol."}
+    },
+    {
+      "id": "e-transport",
+      "source": "tf-cytosolic", "target": "tf-nuclear",
+      "relation": "transport", "direction": "source_to_target", "certainty": "certain",
+      "from_compartment": "cytosol", "to_compartment": "nucleus",
+      "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 8", "source_text": "ToyTF-pSer9 transports from Cytosol to Nucleus."}
+    },
+    {
+      "id": "e-inhibition",
+      "source": "tf-nuclear", "target": "target-gene",
+      "relation": "inhibition", "direction": "source_to_target", "certainty": "certain",
+      "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 9", "source_text": "Nuclear ToyTF inhibits ToyTargetGene in Nucleus."}
+    },
+    {
+      "id": "e-feedback-unapproved",
+      "source": "target-gene", "target": "receptor",
+      "relation": "inhibition", "direction": "source_to_target", "certainty": "uncertain",
+      "uncertainty": "Synthetic reviewer has not approved this speculative feedback; default render excludes it.",
+      "points": [{"x": 1300, "y": 700}, {"x": 220, "y": 700}, {"x": 220, "y": 300}],
+      "evidence": {"status": "inference", "rationale": "A synthetic speculative feedback only; no observed relation or transitive closure is claimed.", "based_on": ["e-inhibition", "e-binding"], "approval": {"approved": false}}
+    }
+  ],
+  "issues": [
+    {
+      "id": "issue-feedback",
+      "type": "ambiguous_mechanism",
+      "status": "open",
+      "elements": ["e-feedback-unapproved"],
+      "detail": "Synthetic feedback is agent inference without explicit approval and is excluded by default; this is not an export/tool failure."
+    }
+  ],
+  "revisions": []
+}

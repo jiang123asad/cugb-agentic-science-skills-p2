@@ -1,0 +1,83 @@
+{
+  "spec_version": "1.0",
+  "title": "SYNTHETIC NON-OFFICIAL EXAMPLE — source mapping only",
+  "canvas": {
+    "width": 140,
+    "height": 95,
+    "units": "mm",
+    "dpi": 300,
+    "background": "#FFFFFF",
+    "color_mode": "RGB"
+  },
+  "style": {
+    "font_family": "Arial",
+    "font_size_pt": 9,
+    "title_size_pt": 10,
+    "tick_size_pt": 8,
+    "line_width_pt": 1.2,
+    "axis_width_pt": 0.8,
+    "error_bar_width_pt": 0.8,
+    "marker_size_pt": 4,
+    "minimum_line_width_pt": 0.5,
+    "grid_color": "#D9D9D9",
+    "text_color": "#000000"
+  },
+  "layout": {"columns": 1, "gap_pt": 16, "margin_pt": 18},
+  "panels": [
+    {
+      "label": "a",
+      "title": "Invented values; not a formal case or scientific result",
+      "type": "line",
+      "data": {
+        "path": "synthetic_data.csv",
+        "format": "csv",
+        "table": "synthetic_long_table",
+        "missing_tokens": ["NA"]
+      },
+      "x": {
+        "column": "time_h",
+        "type": "numeric",
+        "label": "Synthetic time",
+        "unit": "h",
+        "scale": "linear",
+        "order": "source",
+        "min": 0,
+        "max": 3,
+        "ticks": [0, 1, 2, 3]
+      },
+      "y": {
+        "label": "Synthetic response",
+        "unit": "invented-unit",
+        "scale": "linear",
+        "include_zero": true,
+        "min": 0,
+        "max": 3.15,
+        "ticks": [0, 1.5, 3]
+      },
+      "series_column": "group",
+      "series": [
+        {
+          "id": "control",
+          "label": "Synthetic control",
+          "match": "control",
+          "y_column": "response",
+          "color": "#0072B2",
+          "marker": "circle"
+        },
+        {
+          "id": "treated",
+          "label": "Synthetic treated",
+          "match": "treated",
+          "y_column": "response",
+          "color": "#D55E00",
+          "marker": "square"
+        }
+      ],
+      "error": {"mode": "magnitude", "column": "supplied_error"},
+      "significance_column": "supplied_label",
+      "legend": {"show": true},
+      "show_grid": true,
+      "padding_pt": {"left": 48, "right": 12, "top": 32, "bottom": 38}
+    }
+  ]
+}

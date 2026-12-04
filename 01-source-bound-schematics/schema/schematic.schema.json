@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:source-bound-schematics:schematic.schema.json",
+  "title": "Source-bound relationship schematic specification",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "figure", "groups", "nodes", "relation_types", "edges"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "synthetic_example": {"type": "boolean"},
+    "figure": {"$ref": "#/$defs/figure"},
+    "groups": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/group"}
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/node"}
+    },
+    "relation_types": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/relationType"}
+    },
+    "edges": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/edge"}
+    },
+    "legend": {"$ref": "#/$defs/legend"}
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$"
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "quote"],
+      "properties": {
+        "file": {"type": "string", "minLength": 1},
+        "quote": {"type": "string", "minLength": 1},
+        "page": {
+          "oneOf": [
+            {"type": "integer", "minimum": 1},
+            {"type": "string", "minLength": 1}
+          ]
+        },
+        "section": {"type": "string", "minLength": 1},
+        "lines": {"type": "string", "minLength": 1},
+        "table": {"type": "string", "minLength": 1},
+        "cell": {"type": "string", "minLength": 1},
+        "svg_id": {"$ref": "#/$defs/id"}
+      },
+      "anyOf": [
+        {"required": ["page"]},
+        {"required": ["section"]},
+        {"required": ["lines"]},
+        {"required": ["table"]},
+        {"required": ["cell"]},
+        {"required": ["svg_id"]}
+      ],
+      "allOf": [
+        {
+          "if": {"required": ["table"]},
+          "then": {"required": ["cell"]}
+        }
+      ]
+    },
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y"],
+      "properties": {
+        "x": {"type": "number"},
+        "y": {"type": "number"}
+      }
+    },
+    "figure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "width", "height", "source"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "title": {"type": "string", "minLength": 1},
+        "width": {"type": "number", "exclusiveMinimum": 0},
+        "height": {"type": "number", "exclusiveMinimum": 0},
+        "background": {"$ref": "#/$defs/color", "default": "#FFFFFF"},
+        "font_family": {"type": "string", "minLength": 1, "default": "Arial"},
+        "font_size": {"type": "number", "exclusiveMinimum": 0, "default": 16},
+        "source": {"$ref": "#/$defs/source"}
+      }
+    },
+    "attribute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "value", "source"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "name": {"type": "string", "minLength": 1},
+        "value": {
+          "oneOf": [
+            {"type": "string"},
+            {"type": "number"},
+            {"type": "boolean"}
+          ]
+        },
+        "unit": {"type": "string", "minLength": 1},
+        "source": {"$ref": "#/$defs/source"}
+      }
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "x", "y", "width", "height", "source"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "label": {"type": "string", "minLength": 1},
+        "x": {"type": "number"},
+        "y": {"type": "number"},
+        "width": {"type": "number", "exclusiveMinimum": 0},
+        "height": {"type": "number", "exclusiveMinimum": 0},
+        "shape": {"enum": ["rectangle", "rounded", "ellipse"], "default": "rounded"},
+        "fill": {"$ref": "#/$defs/color", "default": "#FFFFFF"},
+        "stroke": {"$ref": "#/$defs/color", "default": "#1F2937"},
+        "text_color": {"$ref": "#/$defs/color", "default": "#111827"},
+        "font_size": {"type": "number", "exclusiveMinimum": 0},
+        "attributes": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/attribute"}
+        },
+        "source": {"$ref": "#/$defs/source"}
+      }
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "x", "y", "width", "height", "children", "source"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "label": {"type": "string", "minLength": 1},
+        "x": {"type": "number"},
+        "y": {"type": "number"},
+        "width": {"type": "number", "exclusiveMinimum": 0},
+        "height": {"type": "number", "exclusiveMinimum": 0},
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/id"}
+        },
+        "fill": {"$ref": "#/$defs/color", "default": "#F8FAFC"},
+        "stroke": {"$ref": "#/$defs/color", "default": "#64748B"},
+        "text_color": {"$ref": "#/$defs/color", "default": "#111827"},
+        "font_size": {"type": "number", "exclusiveMinimum": 0},
+        "source": {"$ref": "#/$defs/source"}
+      }
+    },
+    "relationType": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "semantics", "color", "width", "source"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "label": {"type": "string", "minLength": 1},
+        "semantics": {"enum": ["directed", "inhibition", "undirected"]},
+        "color": {"$ref": "#/$defs/color"},
+        "width": {"type": "number", "exclusiveMinimum": 0},
+        "dash": {
+          "type": "array",
+          "minItems": 2,
+          "items": {"type": "number", "exclusiveMinimum": 0}
+        },
+        "source": {"$ref": "#/$defs/source"}
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "from", "to", "source"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "type": {"$ref": "#/$defs/id"},
+        "from": {"$ref": "#/$defs/id"},
+        "to": {"$ref": "#/$defs/id"},
+        "label": {"type": "string", "minLength": 1},
+        "waypoints": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {"$ref": "#/$defs/point"}
+        },
+        "label_x": {"type": "number"},
+        "label_y": {"type": "number"},
+        "source": {"$ref": "#/$defs/source"}
+      }
+    },
+    "legend": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "x", "y", "width", "row_height"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "x": {"type": "number"},
+        "y": {"type": "number"},
+        "width": {"type": "number", "exclusiveMinimum": 0},
+        "row_height": {"type": "number", "exclusiveMinimum": 0},
+        "font_size": {"type": "number", "exclusiveMinimum": 0, "default": 14}
+      }
+    }
+  }
+}

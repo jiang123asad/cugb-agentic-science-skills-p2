@@ -1,0 +1,31 @@
+{
+  "source_sha256": "734781a4c9cbac80398f116625614466e9ad736cde5824efb327f3ea13f4ca5d",
+  "revision": "synthetic-r0001",
+  "reason": "Synthetic demonstration of an ID-addressed layout-only route correction",
+  "operations": [
+    {
+      "op": "set_connection_route",
+      "id": "route.condition",
+      "before": [
+        {
+          "x": 890,
+          "y": 365
+        },
+        {
+          "x": 890,
+          "y": 207
+        }
+      ],
+      "after": [
+        {
+          "x": 885,
+          "y": 365
+        },
+        {
+          "x": 885,
+          "y": 207
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+time_h,group,response,supplied_error,supplied_label
+0,control,1.00,0.10,
+1,control,1.50,0.10,
+2,control,NA,0.10,
+3,control,2.25,0.20,
+0,treated,1.20,0.10,
+1,treated,1.90,0.15,
+2,treated,2.10,0.10,
+3,treated,2.80,0.20,*

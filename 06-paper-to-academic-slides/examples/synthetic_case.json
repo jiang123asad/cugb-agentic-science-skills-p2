@@ -1,0 +1,26 @@
+{
+  "case_id": "synthetic-paper-talk-001",
+  "synthetic": true,
+  "output_contract": {
+    "pptx": {
+      "type": "path",
+      "description": "Editable synthetic presentation"
+    },
+    "pdf": {
+      "type": "path",
+      "description": "PDF rendered from the final PPTX"
+    },
+    "previews": {
+      "type": "list[path]",
+      "description": "One PNG preview per rendered PDF page"
+    },
+    "evidence_map": {
+      "type": "path",
+      "description": "Slide-level evidence and locator map"
+    },
+    "structural_audit": {
+      "type": "path",
+      "description": "Technical template, layout, font, bounds, and image audit"
+    }
+  }
+}

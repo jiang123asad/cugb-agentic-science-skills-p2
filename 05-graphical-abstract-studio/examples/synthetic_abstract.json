@@ -1,0 +1,251 @@
+{
+  "schema_version": "1.0",
+  "synthetic_example": true,
+  "figure": {
+    "id": "ga.synthetic",
+    "version": "v1-synthetic",
+    "width": 1200,
+    "height": 900,
+    "reading_direction": "left_to_right",
+    "background": "#FFFFFF",
+    "font_family": "sans-serif",
+    "base_font_size": 22
+  },
+  "sources": [
+    {
+      "id": "src.synthetic",
+      "file": "synthetic-source.md",
+      "sha256": "f63204b0d15b90d431f3640c81027625a7c96601953dc0c0254df34d493602d6",
+      "version": "invented-interface-fixture-v1",
+      "kind": "notes"
+    }
+  ],
+  "central_message": {
+    "id": "message.synthetic",
+    "text": "Compound S-0 exposure coincided with higher response R-0 in C-0 under Q-0",
+    "claim_type": "observed_result",
+    "evidence": {
+      "source_id": "src.synthetic",
+      "section": "Conclusion",
+      "lines": "23",
+      "quote": "In synthetic cell model C-0 under condition Q-0, Compound S-0 exposure coincided with higher response R-0 than vehicle control; the proposed Marker B-0 mechanism remains untested and no other model or condition is addressed."
+    }
+  },
+  "scope": {
+    "text": "Synthetic C-0, condition Q-0, vehicle comparator; proposed mechanism untested",
+    "evidence": {
+      "source_id": "src.synthetic",
+      "section": "Conclusion",
+      "lines": "23",
+      "quote": "In synthetic cell model C-0 under condition Q-0, Compound S-0 exposure coincided with higher response R-0 than vehicle control; the proposed Marker B-0 mechanism remains untested and no other model or condition is addressed."
+    }
+  },
+  "sections": [
+    {
+      "id": "section.problem",
+      "kind": "problem",
+      "order": 1,
+      "title": "1  Problem",
+      "summary": "Baseline response R-0 is variable in C-0 under Q-0.",
+      "evidence": {
+        "source_id": "src.synthetic",
+        "section": "Problem",
+        "lines": "7",
+        "quote": "In synthetic cell model C-0, baseline response R-0 is variable under condition Q-0."
+      }
+    },
+    {
+      "id": "section.method",
+      "kind": "method",
+      "order": 2,
+      "title": "2  Method",
+      "summary": "Expose C-0 to Compound S-0 or vehicle, then measure R-0 with Assay A-0.",
+      "evidence": {
+        "source_id": "src.synthetic",
+        "section": "Method",
+        "lines": "11",
+        "quote": "We expose synthetic cell model C-0 to Compound S-0 or vehicle control under condition Q-0, then measure response R-0 with Assay A-0."
+      }
+    },
+    {
+      "id": "section.result",
+      "kind": "result",
+      "order": 3,
+      "title": "3  Result",
+      "summary": "Response was 67% with Compound S-0 versus 42% vehicle control.",
+      "evidence": {
+        "source_id": "src.synthetic",
+        "section": "Results",
+        "lines": "15",
+        "quote": "Under condition Q-0, response R-0 was 67% with Compound S-0 compared with 42% vehicle control in synthetic cell model C-0."
+      }
+    },
+    {
+      "id": "section.conclusion",
+      "kind": "conclusion",
+      "order": 4,
+      "title": "4  Conclusion",
+      "summary": "Association only; the proposed mechanism remains untested.",
+      "evidence": {
+        "source_id": "src.synthetic",
+        "section": "Conclusion",
+        "lines": "23",
+        "quote": "In synthetic cell model C-0 under condition Q-0, Compound S-0 exposure coincided with higher response R-0 than vehicle control; the proposed Marker B-0 mechanism remains untested and no other model or condition is addressed."
+      }
+    }
+  ],
+  "entities": [
+    {
+      "id": "entity.baseline",
+      "section_id": "section.problem",
+      "label": "Variable baseline response R-0",
+      "entity_type": "research_object",
+      "claim_type": "context",
+      "qualifier": "Synthetic C-0 under Q-0",
+      "evidence": {
+        "source_id": "src.synthetic",
+        "section": "Problem",
+        "lines": "7",
+        "quote": "In synthetic cell model C-0, baseline response R-0 is variable under condition Q-0."
+      }
+    },
+    {
+      "id": "entity.compound",
+      "section_id": "section.method",
+      "label": "Compound S-0",
+      "entity_type": "sample",
+      "claim_type": "method",
+      "qualifier": "C-0, condition Q-0",
+      "evidence": {
+        "source_id": "src.synthetic",
+        "section": "Method",
+        "lines": "11",
+        "quote": "We expose synthetic cell model C-0 to Compound S-0 or vehicle control under condition Q-0, then measure response R-0 with Assay A-0."
+      }
+    },
+    {
+      "id": "entity.assay",
+      "section_id": "section.method",
+      "label": "Assay A-0",
+      "entity_type": "measurement",
+      "claim_type": "method",
+      "qualifier": "Measures response R-0",
+      "evidence": {
+        "source_id": "src.synthetic",
+        "section": "Method",
+        "lines": "11",
+        "quote": "We expose synthetic cell model C-0 to Compound S-0 or vehicle control under condition Q-0, then measure response R-0 with Assay A-0."
+      }
+    },
+    {
+      "id": "entity.outcome",
+      "section_id": "section.result",
+      "label": "Higher response R-0",
+      "entity_type": "outcome",
+      "claim_type": "observed_result",
+      "qualifier": "Versus vehicle control",
+      "evidence": {
+        "source_id": "src.synthetic",
+        "section": "Results",
+        "lines": "15",
+        "quote": "Under condition Q-0, response R-0 was 67% with Compound S-0 compared with 42% vehicle control in synthetic cell model C-0."
+      }
+    },
+    {
+      "id": "entity.marker",
+      "section_id": "section.result",
+      "label": "Marker B-0",
+      "entity_type": "molecule",
+      "claim_type": "proposed_mechanism",
+      "qualifier": "Mechanism not tested",
+      "evidence": {
+        "source_id": "src.synthetic",
+        "section": "Proposed mechanism",
+        "lines": "19",
+        "quote": "We propose that Compound S-0 inhibits Marker B-0; this mechanism was not tested in the synthetic experiment."
+      }
+    },
+    {
+      "id": "entity.limit",
+      "section_id": "section.conclusion",
+      "label": "Model- and condition-specific",
+      "entity_type": "other",
+      "claim_type": "conclusion",
+      "qualifier": "No other model or condition",
+      "evidence": {
+        "source_id": "src.synthetic",
+        "section": "Conclusion",
+        "lines": "23",
+        "quote": "In synthetic cell model C-0 under condition Q-0, Compound S-0 exposure coincided with higher response R-0 than vehicle control; the proposed Marker B-0 mechanism remains untested and no other model or condition is addressed."
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "relation.exposure_assay",
+      "from": "entity.compound",
+      "to": "entity.assay",
+      "semantics": "sequence",
+      "claim_type": "method",
+      "evidence": {
+        "source_id": "src.synthetic",
+        "section": "Method",
+        "lines": "11",
+        "quote": "We expose synthetic cell model C-0 to Compound S-0 or vehicle control under condition Q-0, then measure response R-0 with Assay A-0."
+      }
+    },
+    {
+      "id": "relation.response_association",
+      "from": "entity.compound",
+      "to": "entity.outcome",
+      "semantics": "association",
+      "claim_type": "observed_result",
+      "waypoints": [
+        {"x": 603, "y": 378},
+        {"x": 603, "y": 517}
+      ],
+      "evidence": {
+        "source_id": "src.synthetic",
+        "section": "Conclusion",
+        "lines": "23",
+        "quote": "In synthetic cell model C-0 under condition Q-0, Compound S-0 exposure coincided with higher response R-0 than vehicle control; the proposed Marker B-0 mechanism remains untested and no other model or condition is addressed."
+      }
+    },
+    {
+      "id": "relation.proposed_marker",
+      "from": "entity.compound",
+      "to": "entity.marker",
+      "semantics": "inhibition",
+      "claim_type": "proposed_mechanism",
+      "waypoints": [
+        {"x": 597, "y": 392},
+        {"x": 597, "y": 613}
+      ],
+      "evidence": {
+        "source_id": "src.synthetic",
+        "section": "Proposed mechanism",
+        "lines": "19",
+        "quote": "We propose that Compound S-0 inhibits Marker B-0; this mechanism was not tested in the synthetic experiment."
+      }
+    }
+  ],
+  "callouts": [
+    {
+      "id": "callout.response",
+      "section_id": "section.result",
+      "label": "Response R-0",
+      "value": "67",
+      "unit": "%",
+      "comparison": "42% vehicle control",
+      "qualifier": "Synthetic C-0 under Q-0",
+      "claim_type": "observed_result",
+      "primary": true,
+      "evidence": {
+        "source_id": "src.synthetic",
+        "section": "Results",
+        "lines": "15",
+        "quote": "Under condition Q-0, response R-0 was 67% with Compound S-0 compared with 42% vehicle control in synthetic cell model C-0."
+      }
+    }
+  ]
+}

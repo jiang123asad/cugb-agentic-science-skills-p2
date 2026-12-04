@@ -1,0 +1,280 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "academic-slide-editor-plan-1.0.json",
+  "title": "Source-bound academic slide creation/adaptation plan",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "case_id",
+    "mode",
+    "audience",
+    "duration_minutes",
+    "reserved_qa_seconds",
+    "slide_count",
+    "sources",
+    "slides"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "case_id": {"type": "string", "minLength": 1},
+    "synthetic": {"type": "boolean", "default": false},
+    "mode": {"enum": ["create", "adapt"]},
+    "audience": {"type": "string", "minLength": 1},
+    "duration_minutes": {"type": "number", "exclusiveMinimum": 0},
+    "reserved_qa_seconds": {"type": "integer", "minimum": 0},
+    "slide_count": {"type": "integer", "minimum": 1},
+    "template_path": {"type": "string", "minLength": 1},
+    "starting_deck_path": {"type": "string", "minLength": 1},
+    "template_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "starting_deck_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "language": {"type": "string", "minLength": 1, "description": "Actual requested output language; never translate source terminology by guesswork."},
+    "footer_source_slide": {"type": "integer", "minimum": 1},
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/source"}
+    },
+    "slides": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/slide"}
+    },
+    "issues": {
+      "type": "array",
+      "default": [],
+      "items": {"$ref": "#/$defs/issue"}
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"mode": {"const": "create"}}},
+      "then": {"required": ["template_path"]}
+    },
+    {
+      "if": {"properties": {"mode": {"const": "adapt"}}},
+      "then": {"required": ["starting_deck_path"]}
+    }
+  ],
+  "$defs": {
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "path", "kind", "sha256"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"},
+        "path": {"type": "string", "minLength": 1},
+        "kind": {"enum": ["paper_pdf", "paper_text", "data", "figure", "other"]},
+        "title": {"type": "string"},
+        "version": {"type": "string"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "locator": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pdf_page": {"type": "integer", "minimum": 1},
+        "printed_page": {"type": ["string", "integer"]},
+        "section": {"type": "string", "minLength": 1},
+        "paragraph": {"type": "integer", "minimum": 1},
+        "figure": {"type": "string", "minLength": 1},
+        "panel": {"type": "string", "minLength": 1},
+        "table": {"type": "string", "minLength": 1},
+        "equation": {"type": "string", "minLength": 1},
+        "data_cell": {"type": "string", "minLength": 1},
+        "lines": {"type": "string", "pattern": "^[0-9]+(-[0-9]+)?$"}
+      },
+      "anyOf": [
+        {"required": ["section"]},
+        {"required": ["figure"]},
+        {"required": ["table"]},
+        {"required": ["equation"]},
+        {"required": ["data_cell"]}
+      ]
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "source_id", "locator", "source_text", "strength"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"},
+        "source_id": {"type": "string"},
+        "locator": {"$ref": "#/$defs/locator"},
+        "source_text": {"type": "string", "minLength": 5},
+        "strength": {"$ref": "#/$defs/strength"},
+        "note": {"type": "string"}
+      }
+    },
+    "strength": {
+      "enum": ["speculative", "suggested", "supported", "direct"],
+      "description": "Ordered epistemic wording; a claim may not exceed its strongest linked source evidence."
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "strength", "evidence_ids"],
+      "properties": {
+        "text": {"type": "string", "minLength": 3},
+        "strength": {"$ref": "#/$defs/strength"},
+        "evidence_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string"}
+        }
+      }
+    },
+    "bullet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "level", "evidence_ids"],
+      "properties": {
+        "text": {"type": "string", "minLength": 1},
+        "level": {"type": "integer", "minimum": 0, "maximum": 2},
+        "evidence_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string"}
+        }
+      }
+    },
+    "notes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["talk_track", "transition", "caveats"],
+      "properties": {
+        "talk_track": {"type": "string", "minLength": 20},
+        "transition": {"type": "string", "minLength": 5},
+        "caveats": {
+          "oneOf": [
+            {"type": "string", "minLength": 3},
+            {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 3}}
+          ]
+        }
+      }
+    },
+    "bounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "width", "height"],
+      "properties": {
+        "x": {"type": "number", "minimum": 0},
+        "y": {"type": "number", "minimum": 0},
+        "width": {"type": "number", "exclusiveMinimum": 0},
+        "height": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
+    "visual": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "path",
+        "sha256",
+        "source_id",
+        "evidence_ids",
+        "caption",
+        "alt_text",
+        "bounds_inches"
+      ],
+      "properties": {
+        "kind": {"const": "source_image"},
+        "path": {"type": "string", "minLength": 1},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "source_id": {"type": "string"},
+        "evidence_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string"}
+        },
+        "caption": {"type": "string", "minLength": 1},
+        "alt_text": {"type": "string", "minLength": 3},
+        "bounds_inches": {"$ref": "#/$defs/bounds"},
+        "derivation": {
+          "type": "string",
+          "description": "Optional actual crop/extraction operation; never a license to invent or redraw evidence."
+        }
+      }
+    },
+    "table": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rows", "evidence_ids", "bounds_inches"],
+      "properties": {
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"type": "string"}}
+        },
+        "evidence_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}},
+        "caption": {"type": "string"},
+        "bounds_inches": {"$ref": "#/$defs/bounds"}
+      }
+    },
+    "font": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "title_size_pt": {"type": "number", "minimum": 8, "maximum": 72},
+        "body_size_pt": {"type": "number", "minimum": 8, "maximum": 48},
+        "caption_size_pt": {"type": "number", "minimum": 7, "maximum": 24}
+      }
+    },
+    "slide": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slide_id", "action"],
+      "properties": {
+        "slide_id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"},
+        "action": {"enum": ["create", "append", "replace", "retain", "delete"]},
+        "target_slide": {"type": "integer", "minimum": 1},
+        "stage": {"enum": ["title", "question", "gap", "method", "result", "limitation", "conclusion", "other"]},
+        "layout": {"type": "string", "minLength": 1},
+        "body_placeholder_idx": {"type": "integer", "minimum": 0},
+        "body_bounds_inches": {"$ref": "#/$defs/bounds"},
+        "preserve_shape_names": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+        "time_seconds": {"type": "integer", "minimum": 1},
+        "claim": {"$ref": "#/$defs/claim"},
+        "bullets": {"type": "array", "maxItems": 6, "items": {"$ref": "#/$defs/bullet"}},
+        "visual": {"$ref": "#/$defs/visual"},
+        "table": {"$ref": "#/$defs/table"},
+        "evidence": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/evidence"}},
+        "speaker_notes": {"$ref": "#/$defs/notes"},
+        "font": {"$ref": "#/$defs/font"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"action": {"enum": ["create", "append", "replace"]}}},
+          "then": {"required": ["stage", "time_seconds", "claim", "evidence", "speaker_notes"]}
+        },
+        {
+          "if": {"properties": {"action": {"enum": ["create", "append"]}}},
+          "then": {"required": ["layout"]}
+        },
+        {
+          "if": {"properties": {"action": {"enum": ["replace", "retain", "delete"]}}},
+          "then": {"required": ["target_slide"]}
+        }
+      ]
+    },
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "status", "severity", "detail"],
+      "properties": {
+        "id": {"type": "string"},
+        "type": {"enum": ["missing_source", "ambiguous_claim", "tool_failure", "render_failure", "layout_issue", "missing_template", "font_issue", "contract_issue", "other"]},
+        "status": {"enum": ["open", "resolved"]},
+        "severity": {"enum": ["error", "warning", "info"]},
+        "detail": {"type": "string", "minLength": 1},
+        "slide_ids": {"type": "array", "items": {"type": "string"}},
+        "resolution": {"type": "string"}
+      }
+    }
+  }
+}

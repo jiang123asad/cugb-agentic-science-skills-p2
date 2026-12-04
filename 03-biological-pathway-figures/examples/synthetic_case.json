@@ -1,0 +1,11 @@
+{
+  "case_id": "synthetic-not-official-83d4f050",
+  "synthetic": true,
+  "description": "Minimal interface example only; not an organizer case, whiteboard, or prepared answer.",
+  "output_contract": {
+    "editable_svg": {"type": "string", "description": "Path to native layered SVG"},
+    "png_preview": {"type": "string", "description": "Path to actual PNG render"},
+    "pdf_export": {"type": "string", "description": "Path to actual PDF export"},
+    "provenance_ledger": {"type": "string", "description": "Path to source/version/export ledger"}
+  }
+}
