@@ -21,7 +21,7 @@ This package implements a reusable, offline chain for the final workorder **`app
 - inventing missing apparatus, ports, tubes/wires, conditions, steps, sources, tools, or benchmark results;
 - bitmap-only delivery, CMYK/EPS/TIFF prepress conversion, or guaranteeing scientific correctness from schema/export checks.
 
-The package contains exactly eight UTF-8 text files: `SKILL.md`, this document, two Python scripts, one local JSON Schema, and three synthetic example files. It contains no official case material, official answer, whiteboard, font binary, exporter, generated preview, cache, or test output.
+The package contains exactly nine UTF-8 text files: `SKILL.md`, this document, `GITHUB_URL.txt`, two Python scripts, one local JSON Schema, and three synthetic example files. It contains no official case material, official answer, whiteboard, font binary, exporter, generated preview, cache, or test output.
 
 ## 2. Runtime and first valid deliverable
 
@@ -451,7 +451,7 @@ If source interpretation or visual inspection is impossible, deliver the valid p
 
 ## 10. Maintenance and extension rules
 
-- Keep at most eight UTF-8 text files, each below platform limits; no symlinks, binaries, caches, generated previews, official answers or formal test outputs in the package. Do not add `GITHUB_URL.txt` until explicitly requested.
+- Keep at most nine UTF-8 text files, each below platform limits; no symlinks, binaries, caches, generated previews, official answers or formal test outputs in the package. Keep `GITHUB_URL.txt` synchronized with this Skill's current public directory.
 - Core scripts remain Python standard-library only, offline and cwd-independent. Optional tools are runtime capabilities, never implicit installs.
 - On a breaking model change, increment `schema_version`; update schema, internal keyword coverage, renderer/editor, examples and documentation together. Preserve existing stable IDs where possible.
 - Do not add a component kind, flow/direction mapping, marker, or role without schema semantics, native rendering, legend mapping, validation, documentation and success/failure tests.

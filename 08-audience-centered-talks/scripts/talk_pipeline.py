@@ -2020,7 +2020,7 @@ def make_fixture(args: argparse.Namespace) -> int:
         raise SkillError("E_OUTPUT_EXISTS", f"Fixture directory must be new or empty: {out_dir}")
     out_dir.mkdir(parents=True, exist_ok=True)
     examples = skill_root / "examples"
-    for name in ("synthetic_plan.json", "synthetic_case.json", "synthetic_material.md", "synthetic_figure.ppm"):
+    for name in ("synthetic_plan.json", "synthetic_case.json", "synthetic_material.md", "synthetic_figure.txt"):
         shutil.copy2(examples / name, out_dir / name)
     prs = api["Presentation"]()
     for layout in prs.slide_layouts:

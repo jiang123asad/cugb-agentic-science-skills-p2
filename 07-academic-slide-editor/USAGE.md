@@ -25,11 +25,12 @@ Use a dedicated chart tool when a new quantitative chart is explicitly authorize
 
 ## 2. Package, portability, and runtime contract
 
-Exactly eight UTF-8 text files are included, with no binaries, symlinks, generated outputs, personal resources, or `GITHUB_URL.txt`:
+Exactly nine UTF-8 text files are included, with no binaries, symlinks, generated outputs, or personal resources. `GITHUB_URL.txt` points to this Skill's public directory:
 
 ```text
 SKILL.md
 USAGE.md
+GITHUB_URL.txt
 scripts/deck_pipeline.py
 schema/deck_plan.schema.json
 schema/edit_ledger.schema.json
@@ -457,4 +458,4 @@ Open plan/ledger issues with `severity=error` block building/editing. A source a
 - LibreOffice and PowerPoint may render the same PPTX differently. Record actual renderer/version/fonts and retry transient COM failures without erasing failed records. PowerPoint COM is Windows-only and has no enforced timeout here.
 - Office ZIP serialization, dates/fields, fonts, and exports can differ across environments. Never invent identical hashes or runtime state.
 
-For maintenance, update tool/schema versions deliberately and preserve or migrate stable IDs and contract fields. Update `SKILL.md`, `USAGE.md`, both schemas, script, and synthetic fixtures together. In a temporary directory outside the package: read all files back, parse/compile in memory, validate all JSON schemas/examples, run strict create/adapt builds, run at least two stable-ID edit rounds, verify native tables/notes/source-image aspect/original-copy/appendix/unaddressed-shape retention, test rollback addressing, and exercise wrong-base, stale-shape, ambiguous-unit, missing-source, missing-renderer, wrong-slide-count, and contract failures. Render and inspect every page when a real renderer exists. Remove `__pycache__` and all generated test artifacts from the package; keep exactly the eight documented UTF-8 files.
+For maintenance, update tool/schema versions deliberately and preserve or migrate stable IDs and contract fields. Update `SKILL.md`, `USAGE.md`, both schemas, script, and synthetic fixtures together. In a temporary directory outside the package: read all files back, parse/compile in memory, validate all JSON schemas/examples, run strict create/adapt builds, run at least two stable-ID edit rounds, verify native tables/notes/source-image aspect/original-copy/appendix/unaddressed-shape retention, test rollback addressing, and exercise wrong-base, stale-shape, ambiguous-unit, missing-source, missing-renderer, wrong-slide-count, and contract failures. Render and inspect every page when a real renderer exists. Remove `__pycache__` and all generated test artifacts from the package; keep exactly the nine documented UTF-8 files.

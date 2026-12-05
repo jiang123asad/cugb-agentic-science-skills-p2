@@ -27,6 +27,7 @@
 |---|---|
 | `SKILL.md` | Minimal executable agent workflow; only `name`/`description` frontmatter. |
 | `USAGE.md` | This full method, interface, limits, dependencies, failure handling, and maintenance guide. |
+| `GITHUB_URL.txt` | Public GitHub directory for this competition Skill. |
 | `scripts/source_value_chart.py` | Standard-library chart generator, validation, ledger writer, snapshotter, optional exporter/checker. |
 | `scripts/finalize_result.py` | Early partial initialization and final contract-preserving result verification. |
 | `schemas/chart-spec.schema.json` | Optional machine-readable interface for the chart JSON. Runtime uses built-in semantic checks; an external validator, if installed, can additionally validate it. |
@@ -34,7 +35,7 @@
 | `examples/synthetic_spec.json` | Clearly labelled non-official synthetic example. It is **not** data, an answer, or a template for assumed units. |
 | `examples/synthetic_data.csv` | Invented values paired with the synthetic example. |
 
-There is deliberately no `GITHUB_URL.txt`, binary, symlink, rendered package output, hidden test, or prepared case answer in this Skill.
+There is deliberately no binary, symlink, rendered package output, hidden test, or prepared case answer in this Skill. `GITHUB_URL.txt` contains the current public directory URL.
 
 ## 3. Runtime interface
 

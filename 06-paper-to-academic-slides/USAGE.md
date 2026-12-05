@@ -27,20 +27,21 @@ For a new quantitative chart, use a source-value chart tool and then supply its 
 
 ## 2. Package and portability
 
-The package contains exactly eight UTF-8 text files and no symlink, binary, personal resource, or `GITHUB_URL.txt`:
+The package contains nine UTF-8 text files and no symlink, binary, personal resource, generated deck, or test output. `GITHUB_URL.txt` points to this Skill's public directory:
 
 ```text
 SKILL.md
 USAGE.md
+GITHUB_URL.txt
 scripts/slide_pipeline.py
 schema/slide_plan.schema.json
 examples/synthetic_case.json
 examples/synthetic_plan.json
 examples/synthetic_paper.md
-examples/synthetic_figure.ppm
+examples/synthetic_figure.txt
 ```
 
-The PPM is an ASCII synthetic two-bar fixture, not official data. Runtime PPTX/PDF/PNG files are generated outside the package. `make-fixture` refuses to write inside the Skill root. The evaluator installs the root as `/skills/weekly-skill`; elsewhere, substitute the actual copied root in commands.
+The `.txt` file contains an ASCII PPM synthetic two-bar fixture, not official data; Pillow detects the P3 magic rather than relying on the filename extension. Runtime PPTX/PDF/PNG files are generated outside the package. `make-fixture` refuses to write inside the Skill root. The evaluator installs the root as `/skills/weekly-skill`; elsewhere, substitute the actual copied root in commands.
 
 No network access, implicit installation, machine-specific absolute path, or cloud service is used. Relative source/template/image paths resolve against the plan directory, or against `--root` when supplied. Use explicit output paths. Versioned PPTX/build/render outputs are never overwritten.
 
@@ -489,4 +490,4 @@ Open plan issues with `severity=error` block building. A source ambiguity can co
 - LibreOffice and PowerPoint can render the same PPTX differently. Record the actual renderer/version/fonts. PowerPoint COM is Windows-only and has no enforced timeout here.
 - Plan operations are deterministic for the same files/library, but Office ZIP serialization, dates/fields, fonts, and exports can differ across environments. Never invent identical hashes or runtime state.
 
-For maintenance, increment `TOOL_VERSION` and schema version deliberately; preserve or migrate stable IDs and fields. Update `SKILL.md`, `USAGE.md`, schema, script, and synthetic examples together. In a temporary directory outside the package: compile the script in memory, parse all JSON, decode the PPM, run strict create/adapt validation/builds, verify notes/footer/master/layout/theme/original-copy/appendix preservation, render and inspect every page when a real renderer exists, and run deliberate ambiguous-unit, missing-source, missing-renderer, wrong-slide-count, and contract-failure cases. Remove `__pycache__` and all test artifacts from the package; keep exactly the eight documented UTF-8 files.
+For maintenance, increment `TOOL_VERSION` and schema version deliberately; preserve or migrate stable IDs and fields. Update `SKILL.md`, `USAGE.md`, schema, script, and synthetic examples together. In a temporary directory outside the package: compile the script in memory, parse all JSON, decode the PPM-format `.txt` fixture, run strict create/adapt validation/builds, verify notes/footer/master/layout/theme/original-copy/appendix preservation, render and inspect every page when a real renderer exists, and run deliberate ambiguous-unit, missing-source, missing-renderer, wrong-slide-count, and contract-failure cases. Remove `__pycache__` and all test artifacts from the package; keep exactly the nine documented UTF-8 files.

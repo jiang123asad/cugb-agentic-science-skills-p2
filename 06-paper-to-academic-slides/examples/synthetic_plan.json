@@ -164,7 +164,7 @@
       ],
       "visual": {
         "kind": "source_image",
-        "path": "synthetic_figure.ppm",
+        "path": "synthetic_figure.txt",
         "sha256": "efcb5e4e210eeebd8ee843b73ddd4165a44c48ece367370dd199af9fc6143490",
         "source_id": "paper",
         "evidence_ids": ["e-result-figure"],
