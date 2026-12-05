@@ -69,6 +69,7 @@
         "type": "object",
         "required": ["panel_id", "series_id", "status", "missing_fields", "sources", "reason"],
         "properties": {
+          "omission_id": {"type": "string"},
           "panel_id": {"type": "string"},
           "series_id": {"type": "string"},
           "status": {"const": "omitted_missing"},
@@ -95,7 +96,23 @@
         }
       }
     },
-    "warnings": {"type": "array", "items": {"type": "string"}}
+    "warnings": {"type": "array", "items": {"type": "string"}},
+    "index_convention": {"type": "string"},
+    "cell_to_marks": {
+      "type": "object",
+      "description": "Bidirectional index: file|sheet-or--|cell -> sorted mark IDs, regenerated from mark sources.",
+      "additionalProperties": {"type": "array", "items": {"type": "string"}}
+    },
+    "mark_to_cells": {
+      "type": "object",
+      "description": "Reverse index: mark ID -> sorted file|sheet-or--|cell locator keys.",
+      "additionalProperties": {"type": "array", "items": {"type": "string"}}
+    },
+    "cell_to_omissions": {
+      "type": "object",
+      "description": "Missing-value omissions by the same locator key convention.",
+      "additionalProperties": {"type": "array", "items": {"type": "string"}}
+    }
   },
   "$defs": {
     "locator": {

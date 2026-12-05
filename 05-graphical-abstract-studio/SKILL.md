@@ -48,11 +48,18 @@ Skill location, so all commands below use explicit absolute paths.
    semantics; every displayed value/unit/comparison with a table-cell or page
    locator. Choose exactly **one primary finding** in the result section. Mark each
    statement `context`, `method`, `observed_result`, `interpretation`,
-   `proposed_mechanism`, or `conclusion`. A source's own proposed mechanism is
-   allowed but stays dashed and labelled; never present it as an observed result.
-   Do not add entities, decorative biological/chemical objects, numbers, or causal
-   arrows that the sources do not support. Record missing evidence, ambiguity, and
-   tool failure separately, and omit unresolved claims from the factual drawing.
+   `proposed_mechanism`, or `conclusion`. Map every conclusion card to its declared
+   evidence with `conclusion_links` (`supports`, `qualifies`, or `limits`); the
+   source belongs to problem/method/result and the target to conclusion. These
+   thin grey traces are evidence chains, never new causal arrows. A source's own
+   proposed mechanism is allowed but stays dashed and labelled; never present it
+   as an observed result. For a sourced numeric comparison, prefer an `encodings`
+   bar block: declare every exact value string, one shared unit, and an explicit
+   sourced presentation axis. Values outside that axis or mixed units are errors,
+   never silently clamped or converted. Do not add entities, decorative
+   biological/chemical objects, numbers, or causal arrows that the sources do not
+   support. Record missing evidence, ambiguity, and tool failure separately, and
+   omit unresolved claims from the factual drawing.
 
 4. **Write the JSON model.** Create `/app/work/abstract.json` conforming to the
    bundled schema. Declare each source with its real SHA-256 and give every
@@ -75,7 +82,11 @@ Skill location, so all commands below use explicit absolute paths.
      --output /app/output/abstract.svg --audit /app/output/render-audit.json
    ```
 
-   Nonzero means act on the audit's error code and path. The SVG keeps editable
+   Then run `python /skills/weekly-skill/scripts/render.py verify --spec /app/work/abstract.json --source-root /input --svg /app/output/abstract.svg --audit /app/output/reproduction-audit.json`.
+   An unedited render must reproduce byte-for-byte; an addressed edited SVG instead
+   uses its passed edit audit as version provenance. The SVG embeds the complete
+   spec, schema/spec hashes, sources, and evidence ledger. Nonzero means act on the
+   audit's error code and path. The SVG keeps editable
    text, stable IDs, semantic groups, named Inkscape-compatible layers, native
    markers, and embedded provenance. Relation semantics map only as
    `sequence`/`causal` → arrowhead at `to`, `inhibition` → end bar at `to`, and
@@ -89,6 +100,11 @@ Skill location, so all commands below use explicit absolute paths.
    attributes change; all other bytes, ordered IDs, and element structure are
    invariant. For multiline labels address the stable `tspan` line ID. Structural
    changes require a separately reviewed rebuild, not a claim of byte preservation.
+   First obtain the actual IDs/current values read-only with
+   `python /skills/weekly-skill/scripts/edit_svg.py inspect --source /app/work/abstract-v1.svg --audit /app/work/id-inventory.json`.
+   Copy exact `before` values from that inventory. Bind evidence with a quote and
+   precise locator, include its SHA-256 when available, and keep line locators exact;
+   no-op edits and evidence/version mismatches fail.
 
    ```sh
    python /skills/weekly-skill/scripts/edit_svg.py \
@@ -112,16 +128,20 @@ Skill location, so all commands below use explicit absolute paths.
    from a real requirement or a clearly labelled working choice, and
    `--thumbnail-width-mm` for a single-column/thumbnail legibility observation.
    Missing exporters, failed exports, unavailable font inspection, unverified color,
-   or failed thresholds remain visible as partial/failure states. Never rename an
+   decoded-blank PNG pixels, a zero-coverage PDF text layer, or failed thresholds
+   remain visible as partial/failure states. PNG ink coverage and PDF text extraction
+   are supporting observations, not scientific/visual certification. Never rename an
    SVG, create placeholders, or claim CMYK/font embedding without evidence.
 
 8. **Inspect the actual previews and judge the science.** Open the PNG at final size
    and at single-column/thumbnail scale; inspect the PDF/SVG with available tools.
    Verify the central message and primary finding against the sources, every entity,
    relation direction/marker, value/unit/comparison, legend and scale label, scope
-   qualifier, and observed-versus-proposed styling. Check clipping, overflow,
-   overlap, arrow clearance/crossings, reading order, contrast, font substitution,
-   and small-size readability. Iterate through new addressed versions and re-export.
+   qualifier, conclusion-to-evidence traces, exact bar/axis mappings, and
+   observed-versus-proposed styling. Check clipping, overflow, overlap, arrow
+   clearance/crossings, reading order, contrast, font substitution, sparse panels,
+   and small-size readability. Resolve or explicitly justify every audit warning;
+   iterate through new addressed versions and re-export.
    If no preview could be rendered, say that visual inspection was impossible. XML
    validity, a matching quote, or an export pass never proves scientific correctness.
 
@@ -139,7 +159,14 @@ Skill location, so all commands below use explicit absolute paths.
      --audit /app/output/result-check-audit.json
    ```
 
-   `check-result` verifies the contract fields, artifact existence/format/hash, and
-   cross-checks a claimed passed export against the real audit and preview hashes.
-   It still does not certify science. Do not report benchmark scores or fabricate
-   official results.
+   `check-result` verifies the contract fields, artifact existence/format/hash, real
+   absolute source paths+hashes+used locators for `complete`, SVG provenance, and
+   cross-checks a claimed passed export against the real audit,
+   source-SVG hash, and preview hashes (stale same-path previews fail). For an
+   unedited render add `{"reproduction":{"status":"passed","audit":"/app/output/reproduction-audit.json"}}`;
+   its exact spec and delivered SVG hash must still match. For an edited pre-existing
+   SVG, put the real passed audit in `changes`, for example
+   `{"operation":"addressed_edit","audit":"/app/output/edit-audit.json"}`; its
+   original and delivered hashes must still match. Embedded metadata alone is not
+   sufficient for `complete`. The checker still does not certify
+   science. Do not report benchmark scores or fabricate official results.

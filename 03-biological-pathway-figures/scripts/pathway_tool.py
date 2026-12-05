@@ -22,11 +22,14 @@ import subprocess
 import sys
 import textwrap
 import xml.etree.ElementTree as ET
+import zlib
 
-TOOL_VERSION = "1.0.0"
+TOOL_VERSION = "1.1.0"
 SCHEMA_VERSION = "1.0"
 SVG_NS = "http://www.w3.org/2000/svg"
+INKSCAPE_NS = "http://www.inkscape.org/namespaces/inkscape"
 ET.register_namespace("", SVG_NS)
+ET.register_namespace("inkscape", INKSCAPE_NS)
 ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]*$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 NODE_TYPES = {
@@ -176,6 +179,14 @@ def sub(parent, tag: str, **attrs):
     return element
 
 
+def add_layer(parent, layer_id: str, label: str, data_layer: str):
+    """Create a real Inkscape layer as well as a stable ordinary SVG group."""
+    element = sub(parent, "g", id=layer_id, data_layer=data_layer)
+    element.set(f"{{{INKSCAPE_NS}}}groupmode", "layer")
+    element.set(f"{{{INKSCAPE_NS}}}label", label)
+    return element
+
+
 def is_number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
@@ -263,6 +274,40 @@ def inside(inner, outer) -> bool:
 def center(item):
     x, y, width, height = bounds(item)
     return x + width / 2, y + height / 2
+
+
+def rectangles_overlap(first, second) -> bool:
+    ax, ay, aw, ah = bounds(first)
+    bx, by, bw, bh = bounds(second)
+    return min(ax + aw, bx + bw) > max(ax, bx) and min(ay + ah, by + bh) > max(ay, by)
+
+
+def segments_intersect(a, b, c, d) -> bool:
+    """Return true for crossing or touching finite line segments."""
+    def orient(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    def on_segment(p, q, r):
+        return min(p[0], r[0]) <= q[0] <= max(p[0], r[0]) and min(p[1], r[1]) <= q[1] <= max(p[1], r[1])
+    o1, o2, o3, o4 = orient(a, b, c), orient(a, b, d), orient(c, d, a), orient(c, d, b)
+    if (o1 > 0) != (o2 > 0) and (o3 > 0) != (o4 > 0):
+        return True
+    return any((
+        abs(o1) < 1e-9 and on_segment(a, c, b),
+        abs(o2) < 1e-9 and on_segment(a, d, b),
+        abs(o3) < 1e-9 and on_segment(c, a, d),
+        abs(o4) < 1e-9 and on_segment(c, b, d),
+    ))
+
+
+def segment_intersects_box(a, b, item) -> bool:
+    x, y, width, height = bounds(item)
+    corners = [(x, y), (x + width, y), (x + width, y + height), (x, y + height)]
+    if all(x < point[0] < x + width and y < point[1] < y + height for point in (a, b)):
+        return True
+    if any(x < point[0] < x + width and y < point[1] < y + height for point in (a, b)):
+        return True
+    sides = list(zip(corners, corners[1:] + corners[:1]))
+    return any(segments_intersect(a, b, c, d) for c, d in sides)
 
 
 def validate_model(model, model_path: Path, source_root: Path | None = None,
@@ -425,13 +470,21 @@ def validate_model(model, model_path: Path, source_root: Path | None = None,
                     is_number(parent.get(k)) for k in ("x", "y", "width", "height")
                 ) and not inside(node, parent):
                     problems.error("E_COMPLEX_GEOMETRY", f"Member must be geometrically contained in complex {member_of!r}", path)
-        for modification_index, modification in enumerate(node.get("modifications", [])):
+        modifications = node.get("modifications", [])
+        if not isinstance(modifications, list):
+            problems.error("E_MODIFICATION", "modifications must be an array", f"{path}.modifications")
+            modifications = []
+        for modification_index, modification in enumerate(modifications):
             mpath = f"{path}.modifications[{modification_index}]"
             if not isinstance(modification, dict) or not isinstance(modification.get("text"), str) or not modification.get("text", "").strip():
                 problems.error("E_MODIFICATION", "Modification requires nonempty exact source text", mpath)
                 continue
             validate_evidence(modification.get("evidence"), f"{mpath}.evidence", source_ids, problems, modification["text"], direct_only=True)
-        for measurement_index, measurement in enumerate(node.get("measurements", [])):
+        measurements = node.get("measurements", [])
+        if not isinstance(measurements, list):
+            problems.error("E_MEASUREMENT", "measurements must be an array", f"{path}.measurements")
+            measurements = []
+        for measurement_index, measurement in enumerate(measurements):
             mpath = f"{path}.measurements[{measurement_index}]"
             if not isinstance(measurement, dict):
                 problems.error("E_MEASUREMENT", "Measurement must be an object", mpath)
@@ -451,6 +504,13 @@ def validate_model(model, model_path: Path, source_root: Path | None = None,
         if role not in LOCATION_ROLES:
             problems.error("E_LOCATION_ROLE", f"Unknown location_role {role!r}", f"{path}.location_role")
         compartment = compartment_map.get(compartment_id)
+        if role in {"membrane_bound", "extracellular_surface", "intracellular_surface"}:
+            if not compartment or compartment.get("compartment_kind") != "membrane":
+                problems.error(
+                    "E_MEMBRANE_ROLE",
+                    f"location_role={role!r} requires assignment to a membrane compartment; use direct location evidence and do not substitute a soluble compartment",
+                    f"{path}.location_role",
+                )
         if compartment and all(is_number(node.get(k)) for k in ("x", "y", "width", "height")):
             if role == "transmembrane":
                 if compartment.get("compartment_kind") != "membrane":
@@ -513,6 +573,20 @@ def validate_model(model, model_path: Path, source_root: Path | None = None,
         if (certainty == "uncertain" or direction == "unknown" or relation == "unknown") and not str(edge.get("uncertainty", "")).strip():
             problems.error("E_UNCERTAINTY_NOTE", "Uncertain/unknown edges require an uncertainty explanation; add an ambiguous_mechanism issue when unresolved", path)
         validate_evidence(edge.get("evidence"), f"{path}.evidence", source_ids, problems, edge.get("label") if edge.get("label") else None)
+        if relation == "modification":
+            target_node = node_map.get(target, {})
+            if not target_node.get("modifications") and not str(edge.get("label", "")).strip():
+                problems.warning(
+                    "W_MODIFICATION_DETAIL",
+                    "Modification edge has neither target modification text nor an exact edge label; add the source-stated modified state/detail or record an ambiguity",
+                    path,
+                )
+        label_position = edge.get("label_position")
+        if label_position is not None:
+            if not isinstance(label_position, dict) or not is_number(label_position.get("x")) or not is_number(label_position.get("y")):
+                problems.error("E_LABEL_POSITION", "label_position requires finite x and y", f"{path}.label_position")
+            elif not (0 <= label_position["x"] <= float(canvas["width"]) and 0 <= label_position["y"] <= float(canvas["height"])):
+                problems.error("E_OUTSIDE_CANVAS", "label_position lies outside the canvas", f"{path}.label_position")
         points = edge.get("points", [])
         if not isinstance(points, list):
             problems.error("E_EDGE_POINTS", "points must be an array of finite {x,y} objects", f"{path}.points")
@@ -553,9 +627,91 @@ def validate_model(model, model_path: Path, source_root: Path | None = None,
             problems.error("E_ISSUE_STATUS", "Issue status must be open or resolved", f"{path}.status")
         if not isinstance(issue.get("detail"), str) or not issue.get("detail", "").strip():
             problems.error("E_ISSUE_DETAIL", "Issue detail is required", f"{path}.detail")
-        for element_id in issue.get("elements", []):
+        if "blocks_completion" in issue and not isinstance(issue["blocks_completion"], bool):
+            problems.error("E_ISSUE_BLOCKING", "blocks_completion must be boolean when supplied", f"{path}.blocks_completion")
+        issue_elements = issue.get("elements", [])
+        if not isinstance(issue_elements, list):
+            problems.error("E_ISSUE_REFERENCE", "issue.elements must be an array", f"{path}.elements")
+            issue_elements = []
+        for element_id in issue_elements:
             if element_id not in element_map:
                 problems.error("E_ISSUE_REFERENCE", f"Issue references unknown element {element_id!r}", f"{path}.elements")
+
+    known_references = set(source_ids) | set(element_map)
+    open_issue_elements = {
+        element_id
+        for issue in issues if isinstance(issue, dict) and issue.get("status") == "open"
+        for element_id in (issue.get("elements", []) if isinstance(issue.get("elements", []), list) else []) if isinstance(element_id, str)
+    }
+    for kind, collection in (("compartment", compartments), ("node", nodes), ("edge", edges)):
+        for index, element in enumerate(collection):
+            if not isinstance(element, dict):
+                continue
+            path = f"{kind}s[{index}]"
+            evidence = element.get("evidence", {})
+            if isinstance(evidence, dict) and evidence.get("status") == "inference":
+                based_on = evidence.get("based_on")
+                if not isinstance(based_on, list) or not based_on:
+                    problems.warning("W_INFERENCE_BASIS", "Inference should list the source/element IDs in based_on", f"{path}.evidence.based_on")
+                    based_on = based_on if isinstance(based_on, list) else []
+                for reference in based_on:
+                    if reference not in known_references:
+                        problems.error("E_INFERENCE_BASIS", f"Unknown inference based_on reference {reference!r}", f"{path}.evidence.based_on")
+            unresolved = unapproved_inference(evidence) or (
+                kind == "edge" and (
+                    element.get("certainty") == "uncertain" or element.get("direction") == "unknown" or element.get("relation") == "unknown"
+                )
+            )
+            if unresolved and element.get("id") not in open_issue_elements:
+                problems.warning("W_UNRESOLVED_ISSUE", "Unresolved inference/uncertainty should be linked to an open typed issue", path)
+            if kind == "node" and element.get("type") in PHYSICAL_TYPES and inherited_compartment(element) is None and element.get("id") not in open_issue_elements:
+                problems.warning("W_MISSING_ISSUE", "Unknown physical compartment should be linked to an open missing_evidence issue", path)
+
+    if not problems.errors:
+        for first_index, first in enumerate(nodes):
+            for second in nodes[first_index + 1:]:
+                first_ancestors = set()
+                current = first
+                while current.get("member_of") in node_map:
+                    first_ancestors.add(current["member_of"])
+                    current = node_map[current["member_of"]]
+                second_ancestors = set()
+                current = second
+                while current.get("member_of") in node_map:
+                    second_ancestors.add(current["member_of"])
+                    current = node_map[current["member_of"]]
+                contained_pair = first.get("id") in second_ancestors or second.get("id") in first_ancestors
+                if not contained_pair and rectangles_overlap(first, second):
+                    problems.warning("W_NODE_OVERLAP", f"Nodes {first['id']!r} and {second['id']!r} overlap; adjust bounds unless this is a deliberate source-faithful containment", "nodes")
+        routes = {}
+        for edge in edges:
+            routes[edge["id"]] = edge_route(edge, node_map)
+            endpoint_ancestors = {edge["source"], edge["target"]}
+            for endpoint in (edge["source"], edge["target"]):
+                current = node_map[endpoint]
+                while current.get("member_of") in node_map:
+                    endpoint_ancestors.add(current["member_of"])
+                    current = node_map[current["member_of"]]
+            points = routes[edge["id"]]
+            for node_id, node in node_map.items():
+                if node_id in endpoint_ancestors:
+                    continue
+                if any(segment_intersects_box(points[i], points[i + 1], node) for i in range(len(points) - 1)):
+                    problems.warning("W_EDGE_NODE_OVERLAP", f"Edge {edge['id']!r} crosses non-endpoint node {node_id!r}; reroute or inspect the intended semantics", f"edges.{edge['id']}")
+        edge_items = list(routes.items())
+        for first_index, (first_id, first_points) in enumerate(edge_items):
+            first_edge = edge_map[first_id]
+            for second_id, second_points in edge_items[first_index + 1:]:
+                second_edge = edge_map[second_id]
+                if {first_edge["source"], first_edge["target"]} & {second_edge["source"], second_edge["target"]}:
+                    continue
+                crossed = any(
+                    segments_intersect(first_points[i], first_points[i + 1], second_points[j], second_points[j + 1])
+                    for i in range(len(first_points) - 1) for j in range(len(second_points) - 1)
+                )
+                if crossed:
+                    problems.warning("W_EDGE_CROSSING", f"Edges {first_id!r} and {second_id!r} cross; add explicit bend points and visually inspect", "edges")
+
     revisions = model.get("revisions", [])
     if not isinstance(revisions, list):
         problems.error("E_REVISIONS", "revisions must be an array", "revisions")
@@ -610,6 +766,8 @@ def validate_model(model, model_path: Path, source_root: Path | None = None,
         "edges": edge_map, "elements": element_map, "issues": issues,
         "inherited_compartment": inherited_compartment, "legend": legend,
         "source_root": base_root,
+        "quote_verification_requested": verify_quotes,
+        "quote_checked_sources": sorted(quote_cache),
     }
 
 
@@ -892,7 +1050,7 @@ def legend_entries(rendered_nodes, rendered_edges, rendered_compartments):
 def draw_legend(parent, model, entries):
     box = model.get("legend")
     x, y, width, height = bounds(box)
-    group = sub(parent, "g", id="layer-legend", data_layer="legend")
+    group = add_layer(parent, "layer-legend", "Legend", "legend")
     sub(group, "rect", id="legend-background", x=x, y=y, width=width, height=height, rx=5, fill="#ffffff", stroke="#334155", **{"stroke-width": 1.2})
     add_text(group, "legend-title", x + 12, y + 18, "LEGEND (generated from the same visual mappings)", size=13, weight="bold", anchor="start", family=model.get("font_family", FONT_STACK))
     columns = 3
@@ -999,7 +1157,7 @@ def render_model(model, model_path: Path, svg_path: Path, ledger_path: Path | No
     add_text(root, "figure-subtitle", 28, 55, f"case_id: {model['case_id']} · source-bound; see provenance ledger", size=11, fill="#475569", anchor="start", family=model.get("font_family", FONT_STACK))
     if model.get("synthetic") is True:
         add_text(root, "synthetic-watermark", float(canvas["width"]) - 28, 32, "SYNTHETIC EXAMPLE — NOT SCIENTIFIC EVIDENCE", size=14, fill="#b91c1c", weight="bold", anchor="end", family=model.get("font_family", FONT_STACK))
-    compartment_layer = sub(root, "g", id="layer-compartments", data_layer="compartments")
+    compartment_layer = add_layer(root, "layer-compartments", "Compartments", "compartments")
     for compartment in rendered_compartments:
         cid = compartment["id"]
         style = COMPARTMENT_STYLES[compartment["compartment_kind"]]
@@ -1011,7 +1169,7 @@ def render_model(model, model_path: Path, svg_path: Path, ledger_path: Path | No
         sub(group, "rect", id=f"compartment-{cid}-shape", x=x, y=y, width=width, height=height, rx=8, fill=style["fill"], stroke=stroke, **{"stroke-width": 1.5, "stroke-dasharray": dash})
         if compartment["compartment_kind"] == "membrane":
             sub(group, "path", id=f"compartment-{cid}-bilayer", d=f"M {x} {y + height * 0.35} L {x + width} {y + height * 0.35} M {x} {y + height * 0.65} L {x + width} {y + height * 0.65}", fill="none", stroke=style["stroke"], **{"stroke-width": 3})
-    compartment_label_layer = sub(root, "g", id="layer-compartment-labels", data_layer="compartment-labels")
+    compartment_label_layer = add_layer(root, "layer-compartment-labels", "Compartment labels", "compartment-labels")
     for compartment in rendered_compartments:
         cid = compartment["id"]
         style = COMPARTMENT_STYLES[compartment["compartment_kind"]]
@@ -1026,14 +1184,20 @@ def render_model(model, model_path: Path, svg_path: Path, ledger_path: Path | No
         if len(label_value) * 7.2 > width - 20:
             raise ToolError("E_LABEL_OVERFLOW", f"Compartment {cid!r} label is too wide for its bounds; enlarge the compartment or wrap/reposition it in a source-faithful native edit")
         label_y = y + height - 16 if compartment["compartment_kind"] == "cell" else y + 16
+        if compartment["compartment_kind"] == "membrane":
+            sub(
+                compartment_label_layer, "rect", id=f"compartment-{cid}-label-bg",
+                x=x + 5, y=label_y - 10, width=min(width - 10, len(label_value) * 7.2 + 14), height=20,
+                rx=2, fill=style["fill"], stroke="none",
+            )
         add_text(compartment_label_layer, f"compartment-{cid}-label", x + 10, label_y, label_value, size=13, fill=label_color, weight="bold", anchor="start", family=model.get("font_family", FONT_STACK))
-    complex_layer = sub(root, "g", id="layer-complexes", data_layer="complexes")
-    ordinary_layer = sub(root, "g", id="layer-nodes", data_layer="nodes")
+    complex_layer = add_layer(root, "layer-complexes", "Complex containers", "complexes")
+    ordinary_layer = add_layer(root, "layer-nodes", "Entities", "nodes")
     for node in rendered_nodes:
         draw_node(complex_layer if node["type"] == "complex" else ordinary_layer, node, model, context, show_unapproved)
     # Endpoints terminate at node boundaries. Paint portable endpoint glyphs last
     # so engines that ignore SVG <marker> still show arrowheads/T-bars clearly.
-    edge_layer = sub(root, "g", id="layer-edges", data_layer="directed-relations")
+    edge_layer = add_layer(root, "layer-edges", "Relations", "directed-relations")
     for edge in rendered_edges:
         draw_edge(edge_layer, edge, rendered_node_map, model, show_unapproved)
     entries = legend_entries(rendered_nodes, rendered_edges, rendered_compartments)
@@ -1059,7 +1223,11 @@ def render_model(model, model_path: Path, svg_path: Path, ledger_path: Path | No
     for kind, collection in (("compartment", compartments), ("node", nodes), ("edge", edges)):
         rendered_ids = {item["id"] for item in {"compartment": rendered_compartments, "node": rendered_nodes, "edge": rendered_edges}[kind]}
         for element in collection:
-            record = {"kind": kind, "id": element["id"], "rendered": element["id"] in rendered_ids, "evidence": copy.deepcopy(element.get("evidence"))}
+            record = {
+                "kind": kind, "id": element["id"], "rendered": element["id"] in rendered_ids,
+                "evidence": copy.deepcopy(element.get("evidence")),
+                "semantic_snapshot": copy.deepcopy(element),
+            }
             for evidence_field in ("name_evidence", "location_evidence", "membership_evidence", "parent_evidence"):
                 if evidence_field in element:
                     record[evidence_field] = copy.deepcopy(element[evidence_field])
@@ -1071,6 +1239,13 @@ def render_model(model, model_path: Path, svg_path: Path, ledger_path: Path | No
     ledger = {
         "schema_version": SCHEMA_VERSION, "tool_version": TOOL_VERSION, "case_id": model["case_id"],
         "model_sha256": model_hash(model), "svg_sha256": sha256_bytes(payload),
+        "source_model_path": str(model_path),
+        "source_model_file_sha256": sha256_file(model_path) if model_path.exists() and model_path.is_file() else None,
+        "quote_verification": {
+            "requested": context["quote_verification_requested"],
+            "utf8_text_sources_checked": context["quote_checked_sources"],
+            "external_pdf_or_binary_review_still_required": context["quote_verification_requested"] and any(source_id not in context["quote_checked_sources"] for source_id in context["sources"]),
+        },
         "synthetic_example": model.get("synthetic") is True, "sources": source_records,
         "records": records, "exclusions": exclusions, "issues": copy.deepcopy(model.get("issues", [])),
         "revisions": copy.deepcopy(model.get("revisions", [])),
@@ -1108,15 +1283,19 @@ def apply_model_operations(model, operations_document, default_reason):
     edges = {e.get("id"): e for e in updated.get("edges", [])}
     compartments = {c.get("id"): c for c in updated.get("compartments", [])}
     issues = {i.get("id"): i for i in updated.get("issues", [])}
+    change_records = []
     for index, operation in enumerate(operations):
         path = f"operations[{index}]"
         if not isinstance(operation, dict) or not isinstance(operation.get("op"), str):
             raise ToolError("E_OPERATION", f"{path}: operation object with op is required")
         op = operation["op"]
         target_id = operation.get("id")
+        before = copy.deepcopy(nodes.get(target_id) or edges.get(target_id) or compartments.get(target_id) or issues.get(target_id))
         if op == "set_node_label":
             if target_id not in nodes or "label" not in operation or "evidence" not in operation:
                 raise ToolError("E_OPERATION", f"{path}: set_node_label needs existing id, label, and replacement direct evidence")
+            if not isinstance(operation["evidence"], dict) or operation["evidence"].get("status") != "direct":
+                raise ToolError("E_DIRECT_ONLY", f"{path}: set_node_label requires replacement direct evidence containing the exact new label")
             nodes[target_id]["label"] = operation["label"]
             nodes[target_id]["evidence"] = operation["evidence"]
         elif op in {"move_node", "resize_node"}:
@@ -1144,7 +1323,13 @@ def apply_model_operations(model, operations_document, default_reason):
             for field in ("relation", "direction", "evidence"):
                 if field not in operation:
                     raise ToolError("E_OPERATION", f"{path}: set_edge_relation requires relation, direction, and evidence")
+            if not isinstance(operation["evidence"], dict) or operation["evidence"].get("status") != "direct":
+                raise ToolError("E_DIRECT_ONLY", f"{path}: set_edge_relation requires replacement direct evidence for the stated relation")
+            for field in ("relation", "direction", "evidence"):
                 edges[target_id][field] = operation[field]
+            for field in ("certainty", "uncertainty", "from_compartment", "to_compartment"):
+                if field in operation:
+                    edges[target_id][field] = operation[field]
         elif op == "approve_inference":
             target = nodes.get(target_id) or edges.get(target_id) or compartments.get(target_id)
             if not target or target.get("evidence", {}).get("status") != "inference":
@@ -1166,6 +1351,13 @@ def apply_model_operations(model, operations_document, default_reason):
             issues[target_id]["resolution"] = operation["resolution"]
         else:
             raise ToolError("E_OPERATION", f"{path}: unsupported op {op!r}")
+        if op == "add_issue":
+            after = copy.deepcopy(issues.get(operation["issue"]["id"]))
+            change_id = operation["issue"]["id"]
+        else:
+            after = copy.deepcopy(nodes.get(target_id) or edges.get(target_id) or compartments.get(target_id) or issues.get(target_id))
+            change_id = target_id
+        change_records.append({"op": op, "id": change_id, "before": before, "after": after})
     previous = model_hash(model)
     revision_number = len(updated.get("revisions", [])) + 1
     revision = {
@@ -1174,6 +1366,7 @@ def apply_model_operations(model, operations_document, default_reason):
         "reason": operations_document.get("reason", default_reason) if isinstance(operations_document, dict) else default_reason,
         "timestamp_utc": operations_document.get("timestamp_utc") if isinstance(operations_document, dict) else None,
         "operations": copy.deepcopy(operations),
+        "changes": change_records,
     }
     updated.setdefault("revisions", []).append(revision)
     return updated
@@ -1221,10 +1414,44 @@ def command_svg_edit(args):
         raise ToolError("E_STABLE_ID", "Input SVG contains duplicate IDs; repair them in a source-preserving preprocessing step before editing")
     original_ids = set(original_id_list)
     id_map = {element.get("id"): element for element in root.iter() if element.get("id")}
-    operations_doc = load_json(Path(args.operations).resolve())
+    operations_path = Path(args.operations).resolve()
+    operations_doc = load_json(operations_path)
     operations = operations_doc.get("operations") if isinstance(operations_doc, dict) else operations_doc
     if not isinstance(operations, list) or not operations:
         raise ToolError("E_OPERATIONS", "SVG operations must be a nonempty array")
+    source_records = operations_doc.get("sources", []) if isinstance(operations_doc, dict) else []
+    if not isinstance(source_records, list) or (args.verify_quotes and not source_records):
+        raise ToolError("E_SOURCE_REFERENCE", "svg-edit --verify-quotes requires an operations.sources array of actual source records")
+    source_root = Path(args.source_root).resolve() if args.source_root else operations_path.parent
+    source_map, quote_cache, resolved_sources = {}, {}, []
+    for index, record in enumerate(source_records):
+        path = f"sources[{index}]"
+        if not isinstance(record, dict) or not isinstance(record.get("id"), str) or not ID_RE.fullmatch(record["id"]):
+            raise ToolError("E_SOURCE_REFERENCE", f"{path}: every source requires a stable id and local path")
+        source_id = record["id"]
+        if source_id in source_map or not str(record.get("path", "")).strip():
+            raise ToolError("E_SOURCE_REFERENCE", f"{path}: duplicate source id or missing path")
+        local = Path(record["path"])
+        if not local.is_absolute():
+            local = source_root / local
+        local = local.resolve()
+        resolved = dict(record)
+        resolved["resolved_path"] = str(local)
+        if local.exists() and local.is_file():
+            resolved["actual_sha256"] = sha256_file(local)
+            if record.get("sha256") and record["sha256"] != resolved["actual_sha256"]:
+                raise ToolError("E_SOURCE_HASH", f"{path}: source hash mismatch")
+            if args.verify_quotes:
+                if local.suffix.lower() not in TEXT_SUFFIXES:
+                    raise ToolError("E_QUOTE_NOT_CHECKABLE", f"{path}: --verify-quotes supports UTF-8 text-like sources; verify PDF/binary quotations with native tools instead")
+                try:
+                    quote_cache[source_id] = normalized_text(local.read_text(encoding="utf-8"))
+                except (OSError, UnicodeError) as exc:
+                    raise ToolError("E_SOURCE_READ", f"{path}: cannot read UTF-8 source: {exc}")
+        elif args.verify_quotes or record.get("sha256"):
+            raise ToolError("E_SOURCE_NOT_FOUND", f"{path}: local source not found: {local}")
+        source_map[source_id] = record
+        resolved_sources.append(resolved)
     def require_direct_edit_evidence(operation, path, exact_text=None):
         evidence = operation.get("evidence")
         if not isinstance(evidence, dict) or evidence.get("status") != "direct":
@@ -1232,8 +1459,14 @@ def command_svg_edit(args):
         for field in ("source_id", "locator", "source_text"):
             if not str(evidence.get(field, "")).strip():
                 raise ToolError("E_DIRECT_LOCATOR", f"{path}: direct edit evidence requires {field}")
+        if source_map and evidence.get("source_id") not in source_map:
+            raise ToolError("E_SOURCE_REFERENCE", f"{path}: evidence.source_id is absent from operations.sources")
         if exact_text is not None and normalized_text(exact_text) not in normalized_text(evidence["source_text"]):
             raise ToolError("E_EXACT_SOURCE_TEXT", f"{path}: replacement text is not verbatim in direct evidence.source_text")
+        if args.verify_quotes:
+            source_text = quote_cache.get(evidence.get("source_id"))
+            if source_text is None or normalized_text(evidence["source_text"]) not in source_text:
+                raise ToolError("E_QUOTE_MISMATCH", f"{path}: direct evidence.source_text is not present in the referenced UTF-8 source")
     allowed_attributes = {"transform", "fill", "stroke", "stroke-width", "stroke-dasharray", "d", "points", "x", "y", "x1", "x2", "y1", "y2", "marker-end", "marker-start", "opacity", "visibility"}
     for index, operation in enumerate(operations):
         path = f"operations[{index}]"
@@ -1290,6 +1523,12 @@ def command_svg_edit(args):
         "reason": operations_doc.get("reason", args.reason) if isinstance(operations_doc, dict) else args.reason,
         "timestamp_utc": operations_doc.get("timestamp_utc") if isinstance(operations_doc, dict) else None,
         "operations": copy.deepcopy(operations), "stable_ids_preserved": True,
+        "sources": resolved_sources,
+        "evidence_verification": {
+            "utf8_quotes_checked": args.verify_quotes,
+            "checked_source_ids": sorted(quote_cache),
+            "external_native_review_required": not args.verify_quotes,
+        },
         "biological_correctness_certified": False,
         "review_required": "Inspect the changed labels, relation markers, membrane placement, crossings, and legend agreement in rendered previews.",
     }
@@ -1348,6 +1587,7 @@ if len(doc) != 1:
 if sys.argv[3] == 'png':
     scale = int(sys.argv[4]) / 96.0
     pix = doc[0].get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+    pix.set_dpi(int(sys.argv[4]), int(sys.argv[4]))
     pix.save(sys.argv[2])
 else:
     Path(sys.argv[2]).write_bytes(doc.convert_to_pdf())
@@ -1374,21 +1614,61 @@ def inspect_svg(path: Path):
     ids = [element.get("id") for element in root.iter() if element.get("id")]
     if len(ids) != len(set(ids)):
         raise ToolError("E_SVG_CHECK", "SVG contains duplicate stable IDs", 4)
-    return {"bytes": path.stat().st_size, "viewBox": root.get("viewBox"), "stable_ids": len(ids), "editable_text_elements": sum(1 for e in root.iter() if local_name(e.tag) == "text"), "layers": [e.get("id") for e in root.iter() if local_name(e.tag) == "g" and (e.get("id") or "").startswith("layer-")]}
+    layers = [e.get("id") for e in root.iter() if local_name(e.tag) == "g" and (e.get("id") or "").startswith("layer-")]
+    inkscape_layers = [e.get("id") for e in root.iter() if local_name(e.tag) == "g" and e.get(f"{{{INKSCAPE_NS}}}groupmode") == "layer"]
+    return {"bytes": path.stat().st_size, "viewBox": root.get("viewBox"), "stable_ids": len(ids), "editable_text_elements": sum(1 for e in root.iter() if local_name(e.tag) == "text"), "layers": layers, "inkscape_layers": inkscape_layers}
 
 
 def inspect_png(path: Path):
     try:
         with path.open("rb") as handle:
-            header = handle.read(24)
-    except OSError as exc:
+            if handle.read(8) != b"\x89PNG\r\n\x1a\n":
+                raise ToolError("E_PNG_CHECK", f"Not a PNG with the required signature: {path}", 4)
+            width = height = None
+            chunk_count = 0
+            idat_seen = iend_seen = False
+            dpi = None
+            while True:
+                chunk_header = handle.read(8)
+                if len(chunk_header) != 8:
+                    raise ToolError("E_PNG_CHECK", f"Truncated PNG chunk header: {path}", 4)
+                length, chunk_type = struct.unpack(">I4s", chunk_header)
+                payload = handle.read(length)
+                crc_bytes = handle.read(4)
+                if len(payload) != length or len(crc_bytes) != 4:
+                    raise ToolError("E_PNG_CHECK", f"Truncated PNG {chunk_type!r} chunk: {path}", 4)
+                expected_crc = struct.unpack(">I", crc_bytes)[0]
+                actual_crc = zlib.crc32(chunk_type + payload) & 0xffffffff
+                if actual_crc != expected_crc:
+                    raise ToolError("E_PNG_CHECK", f"PNG CRC mismatch in {chunk_type!r}: {path}", 4)
+                chunk_count += 1
+                if chunk_count == 1 and chunk_type != b"IHDR":
+                    raise ToolError("E_PNG_CHECK", "IHDR must be the first PNG chunk", 4)
+                if chunk_type == b"IHDR":
+                    if length != 13:
+                        raise ToolError("E_PNG_CHECK", "PNG IHDR must contain 13 bytes", 4)
+                    width, height = struct.unpack(">II", payload[:8])
+                elif chunk_type == b"pHYs" and length == 9 and payload[8] == 1:
+                    x_ppm, y_ppm = struct.unpack(">II", payload[:8])
+                    dpi = {"x": round(x_ppm * 0.0254, 3), "y": round(y_ppm * 0.0254, 3)}
+                elif chunk_type == b"IDAT":
+                    idat_seen = True
+                elif chunk_type == b"IEND":
+                    if length != 0:
+                        raise ToolError("E_PNG_CHECK", "PNG IEND must be empty", 4)
+                    iend_seen = True
+                    if handle.read(1):
+                        raise ToolError("E_PNG_CHECK", "Unexpected bytes after PNG IEND", 4)
+                    break
+    except ToolError:
+        raise
+    except (OSError, struct.error) as exc:
         raise ToolError("E_PNG_CHECK", str(exc), 4)
-    if len(header) < 24 or header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR":
-        raise ToolError("E_PNG_CHECK", f"Not a valid PNG with IHDR: {path}", 4)
-    width, height = struct.unpack(">II", header[16:24])
-    if width == 0 or height == 0:
-        raise ToolError("E_PNG_CHECK", "PNG dimensions are zero", 4)
-    return {"bytes": path.stat().st_size, "width": width, "height": height}
+    if not width or not height:
+        raise ToolError("E_PNG_CHECK", "PNG dimensions are missing or zero", 4)
+    if not idat_seen or not iend_seen:
+        raise ToolError("E_PNG_CHECK", "PNG requires IDAT data and a complete IEND", 4)
+    return {"bytes": path.stat().st_size, "width": width, "height": height, "chunks_checked": chunk_count, "crc_checked": True, "dpi_from_phys": dpi}
 
 
 def inspect_pdf(path: Path):
@@ -1574,8 +1854,11 @@ def command_init_result(args):
         if field not in result:
             value = placeholder_for_contract_field(field, descriptors.get(field) if isinstance(descriptors, dict) else None)
             result[field] = value
-            if value is None:
+            if value is None or (isinstance(descriptors, dict) and isinstance(descriptors.get(field), dict) and descriptors[field].get("type") == "object" and value == {}):
                 placeholders.add(field)
+    for field in list(placeholders):
+        if field in result and result[field] is not None and result[field] != {}:
+            placeholders.discard(field)
     result["case_id"] = case_id
     result.setdefault("status", "partial")
     result.setdefault("sources", [])
@@ -1592,6 +1875,46 @@ def command_init_result(args):
     return {"result": str(output), "case_id": case_id, "output_contract_fields": fields, "placeholder_fields": result["placeholder_fields"], "status": result["status"], "merged_existing": existed}
 
 
+def validate_contract_descriptor(value, descriptor, path, problems, complete=False):
+    """Validate the interoperable JSON-Schema subset used by case contracts."""
+    if not isinstance(descriptor, dict) or value is None:
+        return
+    if "enum" in descriptor and value not in descriptor.get("enum", []):
+        problems.error("E_CONTRACT_VALUE", f"Value is not one of {descriptor.get('enum')!r}", path)
+    expected = descriptor.get("type")
+    types = expected if isinstance(expected, list) else [expected] if isinstance(expected, str) else []
+    type_checks = {
+        "object": lambda item: isinstance(item, dict),
+        "array": lambda item: isinstance(item, list),
+        "string": lambda item: isinstance(item, str),
+        "number": lambda item: is_number(item),
+        "integer": lambda item: isinstance(item, int) and not isinstance(item, bool),
+        "boolean": lambda item: isinstance(item, bool),
+        "null": lambda item: item is None,
+    }
+    if types and not any(type_checks.get(kind, lambda item: True)(value) for kind in types):
+        problems.error("E_CONTRACT_TYPE", f"Expected contract type {expected!r}", path)
+        return
+    if isinstance(value, str) and "minLength" in descriptor and len(value) < descriptor["minLength"]:
+        problems.error("E_CONTRACT_VALUE", "String is shorter than minLength", path)
+    if isinstance(value, list):
+        if complete and "minItems" in descriptor and len(value) < descriptor["minItems"]:
+            problems.error("E_CONTRACT_VALUE", "Array has fewer than minItems entries", path)
+        item_descriptor = descriptor.get("items")
+        if item_descriptor is not None:
+            for index, item in enumerate(value):
+                validate_contract_descriptor(item, item_descriptor, f"{path}[{index}]", problems, complete)
+    if isinstance(value, dict):
+        for required in descriptor.get("required", []) if isinstance(descriptor.get("required", []), list) else []:
+            if required not in value or (complete and value[required] is None):
+                problems.error("E_CONTRACT_FIELD", f"Missing required nested contract field {required!r}", path)
+        properties = descriptor.get("properties", {})
+        if isinstance(properties, dict):
+            for key, child_descriptor in properties.items():
+                if key in value:
+                    validate_contract_descriptor(value[key], child_descriptor, f"{path}.{key}", problems, complete)
+
+
 def command_check_result(args):
     result_path, case_path = Path(args.result).resolve(), Path(args.case).resolve()
     result, case = load_json(result_path), load_json(case_path)
@@ -1599,9 +1922,11 @@ def command_check_result(args):
     if not isinstance(result, dict) or not isinstance(case, dict):
         raise ToolError("E_RESULT_SCHEMA", "Result and case must be JSON objects", 4)
     expected_case_id = case.get("case_id", case.get("id"))
+    complete = result.get("status") in {"complete", "completed"}
     if result.get("case_id") != expected_case_id:
         problems.error("E_CASE_ID", f"result case_id {result.get('case_id')!r} != input {expected_case_id!r}", "case_id")
-    fields = contract_fields(case.get("output_contract"))
+    contract = case.get("output_contract")
+    fields = contract_fields(contract)
     for field in fields:
         if field not in result:
             problems.error("E_CONTRACT_FIELD", f"Missing original output_contract field {field!r}", field)
@@ -1621,7 +1946,7 @@ def command_check_result(args):
     for field in fields:
         if field in result and result[field] is None and field not in placeholders:
             problems.error("E_UNDECLARED_PLACEHOLDER", f"Null contract field {field!r} must be declared in placeholder_fields", field)
-    if result.get("status") in {"complete", "completed"}:
+    if complete:
         if placeholders:
             problems.error("E_COMPLETE_PLACEHOLDER", f"Complete result still declares placeholders: {sorted(placeholders)}", "placeholder_fields")
         if not result.get("sources"):
@@ -1629,39 +1954,123 @@ def command_check_result(args):
         for field in fields:
             if result.get(field) is None:
                 problems.error("E_COMPLETE_FIELD", f"Complete result has null contract field {field!r}", field)
+        for index, uncertainty in enumerate(result.get("uncertainties", [])):
+            if isinstance(uncertainty, dict) and uncertainty.get("blocks_completion") is True and uncertainty.get("status", "open") not in {"resolved", "closed"}:
+                problems.error("E_BLOCKING_UNCERTAINTY", "Complete result has an unresolved blocking uncertainty", f"uncertainties[{index}]")
+
+    descriptors = contract.get("properties", {}) if isinstance(contract, dict) and isinstance(contract.get("properties"), dict) else contract
+    if isinstance(descriptors, dict):
+        for field in fields:
+            if field in result and field not in placeholders:
+                validate_contract_descriptor(result[field], descriptors.get(field), field, problems, complete)
+
     output_root = Path(args.output_root).resolve() if args.output_root else result_path.parent
-    for field in fields:
-        value = result.get(field)
-        if isinstance(value, str) and value and Path(value).suffix.lower() in {".svg", ".png", ".pdf", ".json", ".jsonl", ".csv", ".tsv"}:
+    path_keys = {"path", "file", "svg", "png", "pdf", "source_svg", "edited_svg", "ledger", "model", "preview", "pdf_preview", "provenance"}
+    metadata_keys = {"uri", "url", "description", "status", "type", "version", "sha256", "case_id", "tool_version"}
+    path_suffixes = {".svg", ".png", ".pdf", ".json", ".jsonl", ".csv", ".tsv"}
+
+    def check_artifact(value, path, key_hint=None, expected_hash=None):
+        key_hint = key_hint or ""
+        suffix = Path(value).suffix.lower() if isinstance(value, str) else ""
+        is_path = isinstance(value, str) and bool(value) and key_hint not in metadata_keys and (
+            key_hint in path_keys or key_hint.endswith("_path") or suffix in path_suffixes
+        )
+        if is_path:
             candidate = Path(value)
             if not candidate.is_absolute():
                 candidate = output_root / candidate
+            candidate = candidate.resolve()
             if not candidate.exists() or not candidate.is_file():
-                problems.error("E_ARTIFACT_MISSING", f"Contract field {field!r} declares a missing file: {candidate}", field)
+                problems.error("E_ARTIFACT_MISSING", f"Declared artifact does not exist: {candidate}", path)
+                return
+            if candidate.stat().st_size == 0:
+                problems.error("E_ARTIFACT_EMPTY", f"Declared artifact is empty: {candidate}", path)
+                return
+            if expected_hash is not None:
+                if not isinstance(expected_hash, str) or not SHA256_RE.fullmatch(expected_hash) or sha256_file(candidate) != expected_hash:
+                    problems.error("E_ARTIFACT_HASH", f"Declared artifact SHA-256 does not match: {candidate}", path)
+            if suffix in {".svg", ".png", ".pdf"}:
+                inspector = {".svg": inspect_svg, ".png": inspect_png, ".pdf": inspect_pdf}[suffix]
+                try:
+                    inspector(candidate)
+                except ToolError as exc:
+                    problems.error(exc.code, f"Declared {suffix} artifact failed integrity inspection: {exc}", path)
+            elif suffix == ".json":
+                try:
+                    load_json(candidate)
+                except ToolError as exc:
+                    problems.error(exc.code, f"Declared JSON artifact is not valid UTF-8 JSON: {exc}", path)
+        elif isinstance(value, dict):
+            declared_hash = value.get("sha256") if isinstance(value.get("sha256"), str) else None
+            for key, child in value.items():
+                child_has_path_suffix = isinstance(child, str) and Path(child).suffix.lower() in path_suffixes
+                check_artifact(child, f"{path}.{key}", key, declared_hash if key in path_keys or key.endswith("_path") or child_has_path_suffix else None)
+        elif isinstance(value, list):
+            for index, child in enumerate(value):
+                check_artifact(child, f"{path}[{index}]", key_hint)
+
+    for field in fields:
+        if field in result and field not in placeholders:
+            check_artifact(result[field], field, field)
     artifacts = result.get("artifacts", {})
     if artifacts is not None and not isinstance(artifacts, dict):
         problems.error("E_ARTIFACTS", "artifacts must be an object when present", "artifacts")
     elif isinstance(artifacts, dict):
-        path_keys = {"path", "file", "svg", "png", "pdf", "source", "source_svg", "edited_svg", "ledger", "model", "preview", "pdf_preview", "provenance"}
-        def check_artifact(value, path, key_hint=None):
-            is_path = key_hint is None or key_hint in path_keys or key_hint.endswith("_path")
-            if isinstance(value, str) and value and is_path:
-                candidate = Path(value)
-                if not candidate.is_absolute():
-                    candidate = output_root / candidate
-                if not candidate.exists() or not candidate.is_file():
-                    problems.error("E_ARTIFACT_MISSING", f"Declared artifact does not exist: {candidate}", path)
-            elif isinstance(value, dict):
-                for key, child in value.items():
-                    check_artifact(child, f"{path}.{key}", key)
-            elif isinstance(value, list):
-                for index, child in enumerate(value):
-                    check_artifact(child, f"{path}[{index}]", key_hint)
         check_artifact(artifacts, "artifacts")
+
+    model = ledger = export_report = None
+    validation_warnings = []
+    if args.model:
+        model_path = Path(args.model).resolve()
+        model = load_json(model_path)
+        if model.get("case_id") != expected_case_id:
+            problems.error("E_CASE_ID", "Final model case_id differs from case.json", "model.case_id")
+        model_problems, _ = validate_model(model, model_path, Path(args.source_root).resolve() if args.source_root else None, args.verify_quotes)
+        for problem in model_problems.errors:
+            problems.error(problem["code"], problem["message"], f"model.{problem['path']}")
+        validation_warnings = model_problems.warnings
+        if args.strict and model_problems.warnings:
+            for problem in model_problems.warnings:
+                problems.error(problem["code"], f"Strict final audit warning: {problem['message']}", f"model.{problem['path']}")
+        if complete:
+            for index, issue in enumerate(model.get("issues", [])):
+                if isinstance(issue, dict) and issue.get("status") == "open" and issue.get("blocks_completion") is True:
+                    problems.error("E_BLOCKING_ISSUE", "Complete result has an unresolved blocking model issue", f"model.issues[{index}]")
+    if args.ledger:
+        ledger = load_json(Path(args.ledger).resolve())
+        if ledger.get("case_id") != expected_case_id:
+            problems.error("E_CASE_ID", "Ledger case_id differs from case.json", "ledger.case_id")
+        if model is not None and ledger.get("model_sha256") != model_hash(model):
+            problems.error("E_MODEL_HASH", "Ledger model_sha256 does not match the final model", "ledger.model_sha256")
+    if args.svg:
+        svg_path = Path(args.svg).resolve()
+        try:
+            inspect_svg(svg_path)
+            actual_svg_hash = sha256_file(svg_path)
+            if ledger is not None and ledger.get("svg_sha256") != actual_svg_hash:
+                problems.error("E_SVG_HASH", "Ledger svg_sha256 does not match the final SVG", "ledger.svg_sha256")
+        except ToolError as exc:
+            problems.error(exc.code, str(exc), "svg")
+    if args.export_report:
+        export_report = load_json(Path(args.export_report).resolve())
+        if complete and (export_report.get("status") != "passed" or export_report.get("failures")):
+            problems.error("E_EXPORT_INCOMPLETE", "Complete result cannot reference a failed/partial export report", "export_report.status")
+        if args.svg and export_report.get("source_sha256") != sha256_file(Path(args.svg).resolve()):
+            problems.error("E_SVG_HASH", "Export report source hash does not match the final SVG", "export_report.source_sha256")
+        for fmt, record in export_report.get("exports", {}).items():
+            if isinstance(record, dict) and record.get("path"):
+                check_artifact(record["path"], f"export_report.exports.{fmt}.path", "path", record.get("sha256"))
     if problems.errors:
-        detail = "\n".join(f"[{p['code']}] {p['path']}: {p['message']}" for p in problems.errors)
+        detail = "\n".join(f"[{p['code']}] {p['path']}: {p['message']}" for p in problems.errors[:50])
+        if len(problems.errors) > 50:
+            detail += f"\n... {len(problems.errors) - 50} more problem(s)"
         raise ToolError("E_RESULT_INVALID", detail, 4)
-    return {"valid": True, "case_id": expected_case_id, "output_contract_fields": fields, "status": result.get("status"), "biological_correctness_certified": False}
+    return {
+        "valid": True, "case_id": expected_case_id, "output_contract_fields": fields,
+        "status": result.get("status"), "model_checked": model is not None,
+        "ledger_checked": ledger is not None, "export_report_checked": export_report is not None,
+        "validation_warnings": validation_warnings, "biological_correctness_certified": False,
+    }
 
 
 def build_parser():
@@ -1699,6 +2108,8 @@ def build_parser():
     svg_edit.add_argument("--original-copy", required=True)
     svg_edit.add_argument("--record", required=True)
     svg_edit.add_argument("--case-id", required=True)
+    svg_edit.add_argument("--source-root", help="Root for operations.sources paths")
+    svg_edit.add_argument("--verify-quotes", action="store_true", help="Verify direct edit quotes against operations.sources UTF-8 text files")
     svg_edit.add_argument("--reason", default="Source-preserving native SVG edit")
     svg_edit.set_defaults(func=command_svg_edit)
     export = commands.add_parser("export", help="Export actual SVG/PNG/PDF using a detected local converter")
@@ -1728,6 +2139,13 @@ def build_parser():
     result.add_argument("--case", required=True)
     result.add_argument("--result", required=True)
     result.add_argument("--output-root")
+    result.add_argument("--model", help="Final pathway.source.json for semantic/hash audit")
+    result.add_argument("--ledger", help="Final provenance.json for model/SVG hash audit")
+    result.add_argument("--svg", help="Final SVG for integrity and ledger/export hash audit")
+    result.add_argument("--export-report", help="Actual pathway.export.json; complete requires passed status")
+    result.add_argument("--source-root")
+    result.add_argument("--verify-quotes", action="store_true")
+    result.add_argument("--strict", action="store_true", help="Reject final model warnings during the combined audit")
     result.set_defaults(func=command_check_result)
     return parser
 

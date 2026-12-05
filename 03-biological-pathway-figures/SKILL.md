@@ -43,7 +43,7 @@ No network is needed or permitted by the tooling. Do not install packages implic
 ### Evidence states are distinct
 
 - `direct`: a source actually states the element/relation. Require `source_id`, precise `locator`, and contiguous verbatim `source_text`. For a direct displayed entity/compartment name, modification, edge label, or measurement display, the renderer also requires that exact text in `source_text`.
-- `inference`: agent-proposed content with a rationale. It is not observed. Unapproved inference is excluded by default. `--show-unapproved-inference` is only for a review draft because it visibly marks every such element; never present that draft as observed.
+- `inference`: agent-proposed content with a rationale and valid `based_on` source/element references. It is not observed. Unapproved inference is excluded by default. `--show-unapproved-inference` is only for a review draft because it visibly marks every such element; never present that draft as observed. Link unresolved inference/uncertainty and unknown placement to open typed issues; set `blocks_completion: true` when the gap is central to the requested mechanism.
 - Approved inference requires explicit user/task approval recorded in `approval.approved_by` and `approval.reference`. Never self-approve to make validation pass. Even approved inference remains dashed/purple and labelled as inference. An inferred entity/compartment also needs direct `name_evidence` for its exact name.
 - `member_of`, declared physical compartment placement, and compartment `parent` containment require direct `membership_evidence`, `location_evidence`, and `parent_evidence`. If membership/containment is only inferred or ambiguous, omit that claim and open an `ambiguous_mechanism` issue instead of drawing observed containment. Modifications likewise require direct evidence.
 - Measurements require direct data evidence and a row/cell/page locator. The renderer displays values as text; it does not calculate statistics or provide a continuous expression/significance color scale.
@@ -76,11 +76,11 @@ python3 /skills/weekly-skill/scripts/pathway_tool.py render \
 
 For UTF-8 text/CSV/SVG sources add `--verify-quotes`; for PDFs, verify quotations against the actual page with native/PDF tools because the standard library cannot check them. Use `--strict` only after resolving or deliberately disposing of all warnings. Keep the final JSON model as `/app/output/pathway.source.json` as well as the native SVG.
 
-The SVG contains stable layers for compartments, compartment labels, complexes, nodes, relations, and legend. Text remains text (not paths); endpoint arrowheads, T-bars, circles, diamonds, and chevrons are explicit editable geometry for renderer compatibility. The legend is generated from the same mappings as the figure. Do not add a post-hoc legend with different semantics.
+The SVG contains six stable ordinary SVG groups that are also real named Inkscape layers (`inkscape:groupmode="layer"`) for compartments, compartment labels, complexes, nodes, relations, and legend. Text remains text (not paths); endpoint arrowheads, T-bars, circles, diamonds, and chevrons are explicit editable geometry for renderer compatibility. The legend is generated from the same mappings as the figure. The ledger retains a complete semantic snapshot and evidence for every entity/relation, not just IDs. Do not add a post-hoc legend with different semantics.
 
 ### Source-preserving model or supplied-SVG edit
 
-Never overwrite the input. `edit` applies allowlisted JSON operations and appends a revision containing the prior model hash; label/relation edits require replacement evidence. `svg-edit` edits an existing SVG by stable IDs, preserves an exact original copy, retains the SVG ID set, and writes a separate edit record. See `USAGE.md` for operations.
+Never overwrite the input. `edit` applies allowlisted JSON operations and appends a revision containing the prior model hash plus before/after semantic snapshots; label/relation edits require replacement direct evidence. `svg-edit` edits an existing SVG by stable IDs, preserves an exact original copy, retains the SVG ID set, and writes a separate edit record. Its operations document can declare `sources`; use `--source-root` and `--verify-quotes` for text-like sources so edit quotations are actually checked rather than merely well-formed. See `USAGE.md` for operations.
 
 For an existing SVG, also preserve its native layers/IDs where possible, check marker references, and reconcile any manually maintained legend. XML serialization can change formatting; the byte-identical original copy and hashes, not identical serialization of the edited file, are the preservation record.
 
@@ -112,12 +112,16 @@ The validator catches several geometry/schema errors but not all crossings, sema
 
 ## D. Final result and stop criteria
 
-Update `/app/output/result.json` with the original contract fields plus honest `status`, `sources`, `uncertainties`, `changes`, and actual artifact paths. Include source/version/edit/export records and unresolved exclusions. Use `complete` only when every required output exists and central scientific/contract requirements are satisfied; use `partial` when some useful artifacts exist but evidence, ambiguity, or export remains unresolved; use `failed` when the requested task cannot be completed. Preserve successful artifacts after later failures.
+Update `/app/output/result.json` with the original contract fields plus honest `status`, `sources`, `uncertainties`, `changes`, and actual artifact paths. Include source/version/edit/export records and unresolved exclusions. Use `complete` only when every required output exists and central scientific/contract requirements are satisfied; any central open model issue/result uncertainty must have `blocks_completion: true` and prevents the combined audit from accepting completion. Use `partial` when some useful artifacts exist but evidence, ambiguity, or export remains unresolved; use `failed` when the requested task cannot be completed. Preserve successful artifacts after later failures.
 
 ```bash
 python3 /skills/weekly-skill/scripts/pathway_tool.py check-result \
   --case /input/case.json --result /app/output/result.json \
-  --output-root /app/output
+  --output-root /app/output --model /app/output/pathway.source.json \
+  --ledger /app/output/provenance.json --svg /app/output/pathway.svg \
+  --export-report /app/output/pathway.export.json --source-root /input
 ```
+
+This combined final audit checks nested contract types/required fields, real declared files and SVG/PNG/PDF integrity, optional artifact hashes, exact model/ledger/SVG/export hash agreement, and unresolved issues explicitly marked `blocks_completion`. Add `--verify-quotes` for text-like sources; `--strict` also rejects model warnings. For a supplied-SVG-only edit, omit `--model` and use the actual SVG edit record instead of inventing a source model.
 
 Read back the final JSON/SVG, compare hashes and source/edit records, and ensure previews correspond to the final SVG. Do not invent runtime state, software availability, source data, uncertainty resolution, benchmark scores, or reviewer approval.

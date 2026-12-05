@@ -24,7 +24,7 @@ import xml.etree.ElementTree as ET
 from xml.parsers import expat
 from xml.sax.saxutils import escape
 
-TOOL_VERSION = "1.0"
+TOOL_VERSION = "1.1"
 ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.:-]*$")
 ATTR_RE = re.compile(rb"([A-Za-z_:][A-Za-z0-9_.:-]*)\s*=\s*([\"'])")
 TEXT_SUFFIXES = {
@@ -118,7 +118,7 @@ def validate_evidence(source: Any, path: str) -> Dict[str, Any]:
     if not isinstance(source.get("quote"), str) or not source["quote"].strip():
         raise EditError("EVIDENCE_REQUIRED", path + ".quote must contain exact supporting source text.")
     locators = []
-    for key in ("page", "section", "lines", "table", "cell", "svg_id"):
+    for key in ("page", "section", "lines", "paragraph", "figure", "panel", "table", "cell", "svg_id"):
         if key not in source:
             continue
         value = source[key]
@@ -127,21 +127,29 @@ def validate_evidence(source: Any, path: str) -> Dict[str, Any]:
         if valid:
             locators.append(key)
     if not locators:
-        raise EditError("LOCATOR_REQUIRED", path + " needs page/section/lines/table/cell/svg_id; file-only provenance is insufficient.")
+        raise EditError("LOCATOR_REQUIRED", path + " needs page/section/lines/paragraph/figure/panel/table/cell/svg_id; file-only provenance is insufficient.")
     if "table" in source and "cell" not in source:
         raise EditError("CELL_REQUIRED", path + " uses a table and therefore also needs a precise cell locator.")
+    if "sha256" in source and (not isinstance(source["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", source["sha256"])):
+        raise EditError("EVIDENCE_HASH_INVALID", path + ".sha256 must be the lowercase SHA-256 of the exact evidence file when supplied.")
     return source
 
 
+def parse_line_range(value: str) -> Optional[Tuple[int, int]]:
+    match = re.fullmatch(r"\s*(\d+)\s*(?:-\s*(\d+))?\s*", value)
+    if not match:
+        return None
+    start = int(match.group(1))
+    end = int(match.group(2)) if match.group(2) else start
+    return (start, end) if start >= 1 and end >= start else None
+
+
 def check_evidence_files(operations: List[Dict[str, Any]], source_root: Path) -> List[Dict[str, Any]]:
-    cache: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    records: List[Dict[str, Any]] = []
     for index, operation in enumerate(operations):
         source = operation["source"]
-        key = (source["file"], source["quote"])
-        if key in cache:
-            continue
-        record: Dict[str, Any] = {"file": source["file"], "quote": source["quote"]}
-        cache[key] = record
+        record: Dict[str, Any] = {"operation_index": index, "file": source["file"], "quote": source["quote"]}
+        records.append(record)
         if re.match(r"^[A-Za-z][A-Za-z0-9+.-]*://", source["file"]):
             raise EditError("EXTERNAL_SOURCE_PROHIBITED", "Network evidence is prohibited at operations[%d]." % index, "missing_source")
         candidate = Path(source["file"])
@@ -151,18 +159,42 @@ def check_evidence_files(operations: List[Dict[str, Any]], source_root: Path) ->
         if not resolved.is_file():
             raise EditError("EVIDENCE_SOURCE_MISSING", "Evidence file for operations[%d] is missing: %s" % (index, resolved), "missing_source")
         record["exists"] = True
+        actual_hash = digest(resolved.read_bytes())
+        record["actual_sha256"] = actual_hash
+        if "sha256" in source:
+            record["declared_sha256"] = source["sha256"]
+            if source["sha256"] != actual_hash:
+                raise EditError("EVIDENCE_VERSION_MISMATCH", "Evidence file for operations[%d] changed after hashing; re-read and update the plan." % index, "source_mismatch")
+        else:
+            record["version_binding"] = "actual_hash_recorded_but_not_declared"
         if resolved.suffix.lower() not in TEXT_SUFFIXES:
             record["quote_check"] = "not_run_nontext_source"
-            record["verification_note"] = "Existence checked; inspect the actual page/region independently."
+            record["line_check"] = "not_run_nontext_source" if "lines" in source else "not_applicable"
+            record["verification_note"] = "Existence/hash checked; inspect the actual page/region independently."
             continue
         try:
             content = resolved.read_text(encoding="utf-8-sig")
         except (OSError, UnicodeError) as exc:
             raise EditError("EVIDENCE_SOURCE_UNREADABLE", "Cannot read evidence as UTF-8: " + str(exc), "tool_failure", 3)
-        if normalized(source["quote"]) not in normalized(content):
+        quote = normalized(source["quote"])
+        full_text = normalized(content)
+        if quote not in full_text:
             raise EditError("EVIDENCE_QUOTE_MISMATCH", "Evidence quote for operations[%d] was not found in %s; resolve the source mismatch instead of editing." % (index, resolved), "source_mismatch")
         record["quote_check"] = "passed"
-    return list(cache.values())
+        if "lines" in source:
+            window = parse_line_range(source["lines"])
+            if window is None:
+                raise EditError("LINES_FORMAT_INVALID", "operations[%d].source.lines must be positive 1-based N or ascending N-M." % index)
+            file_lines = content.splitlines()
+            start, end = window
+            if end > len(file_lines):
+                raise EditError("LINES_OUT_OF_RANGE", "operations[%d] declares lines outside the 1..%d evidence file range." % (index, len(file_lines)))
+            if quote not in normalized(" ".join(file_lines[start - 1:end])):
+                raise EditError("LINE_LOCATOR_MISMATCH", "Evidence quote for operations[%d] exists, but not at declared lines %s." % (index, source["lines"]), "source_mismatch")
+            record["line_check"] = "passed"
+        else:
+            record["line_check"] = "not_applicable"
+    return records
 
 
 def tag_end(data: bytes, start: int) -> int:
@@ -279,6 +311,8 @@ def validate_plan(plan: Any) -> Tuple[str, List[Dict[str, Any]]]:
             raise EditError("PLAN_SCHEMA", path + ".id must be a stable SVG ID.")
         if not isinstance(operation.get("before"), str) or not isinstance(operation.get("after"), str):
             raise EditError("PLAN_SCHEMA", path + " requires explicit string before and after values; null/wildcard replacement is not accepted.")
+        if operation["before"] == operation["after"]:
+            raise EditError("NO_OP_EDIT", path + " has identical before/after values; a no-op is not a reviewed new version.")
         if operation["op"] == "set_attribute":
             attribute = operation.get("attribute")
             if not isinstance(attribute, str) or not re.fullmatch(r"[A-Za-z_:][A-Za-z0-9_.:-]*", attribute):
@@ -461,6 +495,53 @@ def edit_command(args: argparse.Namespace) -> int:
         return finish(3)
 
 
+def inspect_command(args: argparse.Namespace) -> int:
+    """Write a read-only stable-ID/current-value inventory for planning exact edits."""
+    source_path = Path(args.source).resolve()
+    audit_path = Path(args.audit).resolve()
+    audit: Dict[str, Any] = {"status": "failed", "tool": "edit_svg.py", "tool_version": TOOL_VERSION,
+                             "mode": "inspect", "source_svg": str(source_path),
+                             "scientific_accuracy": "not_assessed", "layout_review": "not_assessed",
+                             "source_modified": False, "errors": []}
+    try:
+        if source_path == audit_path:
+            raise EditError("AUDIT_PATH_CONFLICT", "Inspection audit must not overwrite the source SVG.")
+        original = source_path.read_bytes()
+        records, id_sequence, _ = index_svg(original)
+        inventory = []
+        for identifier in id_sequence:
+            record = records[identifier]
+            item: Dict[str, Any] = {"id": identifier, "tag": record["tag"], "attributes": record["attrs"]}
+            if not record["self_closing"]:
+                inner = original[record["open_end"]:record["end_start"]]
+                nested = b"<" in inner or b">" in inner
+                item["replace_text_candidate"] = not nested
+                item["nested_markup"] = nested
+                if not nested:
+                    item["current_text"] = html.unescape(inner.decode("utf-8"))
+            else:
+                item["replace_text_candidate"] = False
+                item["nested_markup"] = False
+            inventory.append(item)
+        audit.update(status="passed", source_sha256=digest(original), source_bytes=len(original),
+                     ordered_ids=id_sequence, id_count=len(id_sequence), inventory=inventory,
+                     usage="Choose a real id and copy its exact current_text/attribute value into before; use stable tspan line IDs for multiline labels. Inspection does not approve scientific changes.")
+        atomic_write(audit_path, json_bytes(audit))
+        print("Inspected %d stable SVG IDs without modifying the source: %s" % (len(id_sequence), source_path))
+        print("ID inventory: " + str(audit_path))
+        return 0
+    except EditError as exc:
+        audit["errors"].append({"code": exc.code, "kind": exc.kind, "message": str(exc)})
+        atomic_write(audit_path, json_bytes(audit))
+        print("%s %s: %s" % (exc.kind, exc.code, exc), file=sys.stderr)
+        return exc.exit_code
+    except (OSError, UnicodeError, ValueError) as exc:
+        audit["errors"].append({"code": "INSPECTION_TOOL_FAILURE", "kind": "tool_failure", "message": str(exc)})
+        atomic_write(audit_path, json_bytes(audit))
+        print("tool_failure: " + str(exc), file=sys.stderr)
+        return 3
+
+
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True, help="Exact existing UTF-8 SVG version")
@@ -472,7 +553,13 @@ def make_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    args = make_parser().parse_args(argv)
+    actual_argv = list(argv) if argv is not None else sys.argv[1:]
+    if actual_argv and actual_argv[0] == "inspect":
+        parser = argparse.ArgumentParser(description="Read-only stable-ID/current-value inventory for addressed edit planning")
+        parser.add_argument("--source", required=True, help="Existing UTF-8 SVG; never modified")
+        parser.add_argument("--audit", required=True, help="JSON inventory output path")
+        return inspect_command(parser.parse_args(actual_argv[1:]))
+    args = make_parser().parse_args(actual_argv)
     try:
         return edit_command(args)
     except EditError as exc:

@@ -5,6 +5,7 @@ Subcommands:
   init-result   Save an early partial result without dropping contract fields.
   validate      Validate schema, evidence, narrative, encoding, and layout.
   render        Render a layered native SVG with stable IDs and editable text.
+  verify        Re-render the exact spec and prove byte-identical reproduction.
   check-result  Verify final contract fields, artifacts, and review attestations.
 
 Standard library only. Technical success never certifies scientific correctness.
@@ -25,7 +26,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-TOOL_VERSION = "1.0"
+TOOL_VERSION = "1.1"
 SKILL_NAME = "graphical-abstract-studio"
 SKILL_DIR = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = SKILL_DIR / "schema" / "graphical_abstract.schema.json"
@@ -56,6 +57,9 @@ RELATION_STYLES = {
     "inhibition": {"color": "#D55E00", "width": 2.8, "marker": "bar", "label": "Inhibition"},
     "association": {"color": "#606A78", "width": 2.2, "marker": "none", "label": "Association; no direction"}
 }
+TRACE_STYLE = {"color": "#64748B", "width": 1.5, "dash": "3 4"}
+ENCODING_TRACK = "#E2E8F0"
+NUMERIC_VALUE = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$")
 
 
 class CommandError(Exception):
@@ -275,6 +279,13 @@ def collect_ledger(spec: Dict[str, Any]) -> List[Dict[str, Any]]:
     add(spec["figure"]["id"] + ".scope", "scope_and_qualifiers", None, spec["scope"]["evidence"], "scope")
     for section in spec["sections"]:
         add(section["id"] + ".summary", "section_summary", section["kind"], section["evidence"], "narrative_section")
+    for link in spec.get("conclusion_links", []):
+        add(link["id"], "conclusion_link", None, link["evidence"], "conclusion_evidence_chain_" + link["kind"])
+    for encoding in spec.get("encodings", []):
+        add(encoding["id"], "data_encoding", None, encoding["evidence"], "encoding_title_and_section")
+        add(encoding["id"] + ".scale", "encoding_scale", None, encoding["scale"]["evidence"], "axis_minimum_maximum_unit")
+        for item in encoding["items"]:
+            add(item["id"], "encoded_value", None, item["evidence"], "exact_value_unit_to_bar_length")
     for entity in spec["entities"]:
         add(entity["id"], "entity", entity["claim_type"], entity["evidence"], "entity_label_and_qualifier")
     for relation in spec["relations"]:
@@ -497,6 +508,13 @@ def all_evidence_objects(spec: Dict[str, Any]) -> Iterable[Tuple[str, Dict[str, 
     yield spec["figure"]["id"] + ".scope", spec["scope"]["evidence"]
     for section in spec["sections"]:
         yield section["id"] + ".summary", section["evidence"]
+    for link in spec.get("conclusion_links", []):
+        yield link["id"], link["evidence"]
+    for encoding in spec.get("encodings", []):
+        yield encoding["id"], encoding["evidence"]
+        yield encoding["id"] + ".scale", encoding["scale"]["evidence"]
+        for item in encoding["items"]:
+            yield item["id"], item["evidence"]
     for collection in ("entities", "relations", "callouts", "scale_bars"):
         for item in spec.get(collection, []):
             yield item["id"], item["evidence"]
@@ -520,7 +538,9 @@ def card_text_metrics(item: Dict[str, Any], kind: str, section_kind: str, card_w
     if tentative:
         height += small * 1.35
     if kind == "entity":
-        label_size = base * 0.95
+        # A primary entity gets a real type-size hierarchy, not only a colored
+        # border. This remains deterministic and is included in overflow checks.
+        label_size = base * (1.12 if primary else 0.95)
         label_lines = wrap_text(item["label"], usable, label_size)
         qualifier_lines = wrap_text(item.get("qualifier", ""), usable, small) if item.get("qualifier") else []
         metrics.update(label_font=label_size, label_lines=label_lines, qualifier_lines=qualifier_lines)
@@ -530,12 +550,13 @@ def card_text_metrics(item: Dict[str, Any], kind: str, section_kind: str, card_w
     else:
         label_lines = wrap_text(item["label"], usable, base * 0.82)
         value_text = item["value"] + ((" " + item["unit"]) if "unit" in item else "")
+        value_font = base * (1.5 if primary else 1.35)
         comparison_lines = wrap_text(item.get("comparison", ""), usable, small) if item.get("comparison") else []
         qualifier_lines = wrap_text(item.get("qualifier", ""), usable, small) if item.get("qualifier") else []
         metrics.update(label_font=base * 0.82, label_lines=label_lines, value_text=value_text,
-                       value_font=base * 1.35, comparison_lines=comparison_lines,
+                       value_font=value_font, comparison_lines=comparison_lines,
                        qualifier_lines=qualifier_lines)
-        height += len(label_lines) * base * 0.82 * 1.14 + base * 1.35 * 1.18
+        height += len(label_lines) * base * 0.82 * 1.14 + value_font * 1.18
         if comparison_lines:
             height += 3 + len(comparison_lines) * small * 1.14
         if qualifier_lines:
@@ -555,8 +576,12 @@ def analyze(spec: Dict[str, Any]) -> Tuple[List[Dict[str, str]], List[Dict[str, 
     relations = spec["relations"]
     callouts = spec["callouts"]
     scales = spec.get("scale_bars", [])
+    traces = spec.get("conclusion_links", [])
+    encodings = spec.get("encodings", [])
     input_ids = ([figure["id"], spec["central_message"]["id"]] + source_ids +
-                 [item["id"] for item in sections + entities + relations + callouts + scales])
+                 [item["id"] for item in sections + entities + relations + callouts + scales] +
+                 [item["id"] for item in traces] +
+                 [item["id"] for encoding in encodings for item in [encoding] + encoding["items"]])
     duplicates = sorted({item for item in input_ids if input_ids.count(item) > 1})
     for identifier in duplicates:
         errors.append(error("DUPLICATE_ID", identifier, "IDs must be globally unique and stable across revisions."))
@@ -643,6 +668,70 @@ def analyze(spec: Dict[str, Any]) -> Tuple[List[Dict[str, str]], List[Dict[str, 
             warnings.append(error("DUPLICATE_RELATION_OVERLAP", relation["id"],
                                   "This duplicates the route and encoding of " + seen_relations[key] + "; remove it or provide distinct sourced routing."))
         seen_relations[key] = relation["id"]
+
+    # Conclusion-to-evidence links are a review chain, not a fifth scientific
+    # relation type. They never add arrows or upgrade a proposed mechanism.
+    narrative_items = {item["id"]: item for item in entities + callouts}
+    traced_conclusions = set()
+    seen_traces = set()
+    for link in traces:
+        source = narrative_items.get(link["from"])
+        target = narrative_items.get(link["to"])
+        if source is None or target is None:
+            errors.append(error("CONCLUSION_LINK_ENDPOINT_UNKNOWN", link["id"],
+                                "Both from/to must be declared entity or callout IDs."))
+            continue
+        source_section = section_map.get(source["section_id"], {})
+        target_section = section_map.get(target["section_id"], {})
+        if target_section.get("kind") != "conclusion":
+            errors.append(error("CONCLUSION_LINK_TARGET_SECTION", link["id"],
+                                "The to endpoint must belong to the conclusion section."))
+        if source_section.get("kind") == "conclusion":
+            errors.append(error("CONCLUSION_LINK_SOURCE_SECTION", link["id"],
+                                "Evidence must come from problem/method/result, not another conclusion card."))
+        if link["from"] == link["to"]:
+            errors.append(error("CONCLUSION_LINK_SELF", link["id"], "A conclusion cannot support itself."))
+        traced_conclusions.add(link["to"])
+        key = (link["from"], link["to"], link["kind"])
+        if key in seen_traces:
+            warnings.append(error("DUPLICATE_CONCLUSION_LINK", link["id"], "Duplicate evidence-chain route; remove it."))
+        seen_traces.add(key)
+    for item in entities + callouts:
+        if section_map.get(item["section_id"], {}).get("kind") == "conclusion" and item["id"] not in traced_conclusions:
+            warnings.append(error("CONCLUSION_EVIDENCE_UNMAPPED", item["id"],
+                                  "Conclusion card has no conclusion_links evidence chain; add supports/qualifies/limits links or justify the omission in review."))
+
+    # Numeric bars map only declared values onto a declared, sourced axis. The
+    # original strings remain visible; the float is used solely for SVG length.
+    encoding_values: Dict[str, List[Dict[str, Any]]] = {}
+    for encoding in encodings:
+        if encoding["section_id"] not in section_map:
+            errors.append(error("UNKNOWN_SECTION", encoding["id"], "Encoding section_id is not declared."))
+        scale = encoding["scale"]
+        if not NUMERIC_VALUE.fullmatch(scale["min"].strip()) or not NUMERIC_VALUE.fullmatch(scale["max"].strip()):
+            errors.append(error("ENCODING_SCALE_NOT_NUMERIC", encoding["id"], "Axis min/max must be exact finite decimal strings."))
+            continue
+        axis_min, axis_max = float(scale["min"]), float(scale["max"])
+        if not math.isfinite(axis_min) or not math.isfinite(axis_max) or axis_min >= axis_max:
+            errors.append(error("ENCODING_SCALE_INVALID", encoding["id"], "Axis min/max must be finite and min < max."))
+            continue
+        parsed_items: List[Dict[str, Any]] = []
+        for item in encoding["items"]:
+            if item["unit"] != scale["unit"]:
+                errors.append(error("ENCODING_UNIT_MISMATCH", item["id"],
+                                    "Every bar and its axis must use the exact same unit; convert in the reviewed source model, never silently."))
+            if not NUMERIC_VALUE.fullmatch(item["value"].strip()):
+                errors.append(error("ENCODING_VALUE_NOT_NUMERIC", item["id"],
+                                    "A proportional bar needs one exact decimal value; use a callout for ranges or non-numeric results."))
+                continue
+            number = float(item["value"])
+            if not math.isfinite(number) or number < axis_min or number > axis_max:
+                errors.append(error("ENCODING_VALUE_OUTSIDE_AXIS", item["id"],
+                                    "Declared value must lie inside the declared axis; correct the sourced scale, never clamp or fabricate."))
+                continue
+            fraction = (number - axis_min) / (axis_max - axis_min)
+            parsed_items.append({"id": item["id"], "value": number, "fraction": fraction})
+        encoding_values[encoding["id"]] = parsed_items
     for section in sections:
         count = sum(item["section_id"] == section["id"] for item in entities + callouts)
         if count > 6:
@@ -662,6 +751,10 @@ def analyze(spec: Dict[str, Any]) -> Tuple[List[Dict[str, str]], List[Dict[str, 
     right_rows = ["Numbered panels: reading order", "Solid: source-reported content"]
     if tentative_used:
         right_rows.append("Dashed: interpretation / proposed mechanism")
+    if traces:
+        right_rows.append("Thin grey dash: conclusion evidence trace")
+    if encodings:
+        right_rows.append("Bars: exact values on the labelled axis")
     legend_row_count = max(1, len(used_relation_keys), len(right_rows))
     legend_row_height = base * 1.18
     legend_height = 44 + legend_row_count * legend_row_height
@@ -691,27 +784,40 @@ def analyze(spec: Dict[str, Any]) -> Tuple[List[Dict[str, str]], List[Dict[str, 
     direction = figure["reading_direction"]
     section_boxes: Dict[str, Dict[str, Any]] = {}
     if direction == "left_to_right":
-        section_width = (width - 2 * margin - 3 * gap) / 4
-        if section_width < 150:
-            errors.append(error("CANVAS_TOO_NARROW", figure["id"], "Four reading columns need at least 150 user units each."))
+        # The result is the visual destination, so it receives a modest fixed
+        # space preference. The numbered reading sequence remains unchanged.
+        weights = [1.12 if section["kind"] == "result" else 1.0 for section in ordered_sections]
+        unit_width = (width - 2 * margin - 3 * gap) / sum(weights)
+        cursor_x = margin
         for index, section in enumerate(ordered_sections):
+            section_width = unit_width * weights[index]
+            if section_width < 150:
+                errors.append(error("CANVAS_TOO_NARROW", section["id"], "Every reading column needs at least 150 user units; enlarge the canvas."))
             section_boxes[section["id"]] = {
-                "x": margin + index * (section_width + gap), "y": section_top,
+                "x": cursor_x, "y": section_top,
                 "width": section_width, "height": available_height,
-                "columns": 1, "kind": section["kind"], "order": section["order"]
+                "columns": 1, "kind": section["kind"], "order": section["order"],
+                "space_weight": weights[index]
             }
+            cursor_x += section_width + gap
     else:
-        section_height = (available_height - 3 * gap) / 4
-        if section_height < 190:
-            errors.append(error("CANVAS_TOO_SHORT", figure["id"], "Four reading rows need at least 190 user units each."))
+        weights = [1.08 if section["kind"] == "result" else 1.0 for section in ordered_sections]
+        unit_height = (available_height - 3 * gap) / sum(weights)
+        cursor_y_section = section_top
         for index, section in enumerate(ordered_sections):
+            section_height = unit_height * weights[index]
+            if section_height < 190:
+                errors.append(error("CANVAS_TOO_SHORT", section["id"], "Every reading row needs at least 190 user units; enlarge the canvas."))
             section_boxes[section["id"]] = {
-                "x": margin, "y": section_top + index * (section_height + gap),
+                "x": margin, "y": cursor_y_section,
                 "width": width - 2 * margin, "height": section_height,
-                "columns": 2, "kind": section["kind"], "order": section["order"]
+                "columns": 2, "kind": section["kind"], "order": section["order"],
+                "space_weight": weights[index]
             }
+            cursor_y_section += section_height + gap
     cards: Dict[str, Dict[str, Any]] = {}
     section_layouts: List[Dict[str, Any]] = []
+    encoding_layouts: List[Dict[str, Any]] = []
     for section in ordered_sections:
         box = section_boxes[section["id"]]
         title_size = base * 1.05
@@ -761,6 +867,48 @@ def analyze(spec: Dict[str, Any]) -> Tuple[List[Dict[str, str]], List[Dict[str, 
             row_height = max(row_height, card_box["height"])
         if row:
             cursor_y += row_height
+        for encoding in [item for item in encodings if item["section_id"] == section["id"]]:
+            small = base * 0.78
+            block_x = box["x"] + 12
+            block_width = box["width"] - 24
+            block_y = cursor_y + 10
+            title_lines = wrap_text(encoding["title"], block_width, base * 0.82)
+            if len(title_lines) > 2:
+                errors.append(error("ENCODING_TITLE_OVERFLOW", encoding["id"], "Encoding title needs more than two lines; shorten the sourced label."))
+            label_width = block_width * 0.40
+            value_texts = [item["value"] + " " + item["unit"] for item in encoding["items"]]
+            value_width = max(display_width(text, small) for text in value_texts) + 10
+            track_left = block_x + label_width
+            track_right = block_x + block_width - value_width
+            track_width = track_right - track_left
+            if track_width < 40:
+                errors.append(error("ENCODING_TRACK_TOO_NARROW", encoding["id"], "No room remains for honest proportional bars; enlarge the section or shorten labels."))
+            title_height = len(title_lines) * base * 0.82 * 1.16
+            rows_start = block_y + title_height + 8
+            row_step = base * 1.08
+            rows = []
+            for index, (item, parsed, value_text) in enumerate(zip(encoding["items"], encoding_values[encoding["id"]], value_texts)):
+                if display_width(item["label"], small) > label_width - 6:
+                    errors.append(error("ENCODING_LABEL_OVERFLOW", item["id"], "Bar label exceeds its column; shorten it without changing the entity identity."))
+                row_y = rows_start + index * row_step
+                bar_width = max(0.0, parsed["fraction"] * track_width)
+                rows.append({"id": item["id"], "label": item["label"], "value_text": value_text,
+                             "y": row_y, "fraction": parsed["fraction"], "bar_width": bar_width})
+            axis_y = rows_start + len(rows) * row_step + 2
+            min_label = encoding["scale"]["min"] + " " + encoding["scale"]["unit"]
+            max_label = encoding["scale"]["max"] + " " + encoding["scale"]["unit"]
+            if display_width(min_label, small) + display_width(max_label, small) + 12 > track_width:
+                errors.append(error("ENCODING_AXIS_LABEL_OVERLAP", encoding["id"], "Axis endpoint labels overlap; enlarge the track or use concise exact decimal strings."))
+            block_height = axis_y + small * 1.55 - block_y + 8
+            encoding_layouts.append({"id": encoding["id"], "section_id": section["id"],
+                                     "box": {"x": block_x, "y": block_y, "width": block_width, "height": block_height},
+                                     "title_lines": title_lines, "title_font": base * 0.82, "small_font": small,
+                                     "rows": rows, "track_left": track_left, "track_right": track_right,
+                                     "track_width": track_width, "axis_y": axis_y,
+                                     "min_label": min_label, "max_label": max_label,
+                                     "min": encoding["scale"]["min"], "max": encoding["scale"]["max"],
+                                     "unit": encoding["scale"]["unit"]})
+            cursor_y = block_y + block_height
         for scale in [item for item in scales if item["section_id"] == section["id"]]:
             scale_height = base * 1.35 + 12
             cursor_y += 10
@@ -778,13 +926,21 @@ def analyze(spec: Dict[str, Any]) -> Tuple[List[Dict[str, str]], List[Dict[str, 
             errors.append(error("SECTION_CONTENT_OVERFLOW", section["id"],
                                 "Content needs about %s user units but %s remain; enlarge canvas or reduce sourced content, never truncate or shrink below the declared font." %
                                 (fmt(used), fmt(available_for_cards))))
+        elif used > 0 and available_for_cards > 0 and used / available_for_cards < 0.28:
+            warnings.append(error("LAYOUT_SPARSE_SECTION", section["id"],
+                                  "Only %s%% of the panel's content height is used; consider a smaller canvas or better balanced content, without inventing detail." %
+                                  fmt(100 * used / available_for_cards)))
         section_layouts.append({"section_id": section["id"], "box": box, "summary_lines": summary_lines,
                                 "summary_font": summary_size, "title_font": title_size,
-                                "content_top": content_top, "content_used": used})
+                                "content_top": content_top, "content_used": used,
+                                "content_fill_ratio": used / available_for_cards if available_for_cards > 0 else None,
+                                "encoding_ids": [item["id"] for item in encoding_layouts if item["section_id"] == section["id"]]})
     if errors:
         return errors, warnings, {}
 
-    # Route relations only after all card geometry is known.
+    # Route relations only after all card and encoding geometry is known.
+    obstacle_boxes = {item_id: item for item_id, item in cards.items() if "width" in item}
+    obstacle_boxes.update({item["id"]: item["box"] for item in encoding_layouts})
     relation_layouts: Dict[str, Dict[str, Any]] = {}
     for relation in relations:
         source_card = cards[relation["from"]]
@@ -806,8 +962,8 @@ def analyze(spec: Dict[str, Any]) -> Tuple[List[Dict[str, str]], List[Dict[str, 
             label_width = display_width(relation["label"], label_size) + 12
             label_box = {"x": midpoint[0] - label_width / 2, "y": midpoint[1] - label_size,
                          "width": label_width, "height": label_size * 1.35}
-            for card_id, card in cards.items():
-                if "width" not in card or card_id in (relation["from"], relation["to"]):
+            for card_id, card in obstacle_boxes.items():
+                if card_id in (relation["from"], relation["to"]):
                     continue
                 if boxes_overlap(label_box, card):
                     warnings.append(error("RELATION_LABEL_OVERLAP", relation["id"],
@@ -815,8 +971,8 @@ def analyze(spec: Dict[str, Any]) -> Tuple[List[Dict[str, str]], List[Dict[str, 
         relation_layouts[relation["id"]] = {"points": points, "midpoint": midpoint,
                                             "label_box": label_box, "label_font": label_size}
         for first, second in zip(points, points[1:]):
-            for card_id, card in cards.items():
-                if "width" not in card or card_id in (relation["from"], relation["to"]):
+            for card_id, card in obstacle_boxes.items():
+                if card_id in (relation["from"], relation["to"]):
                     continue
                 if segment_intersects_rect(first, second, card):
                     warnings.append(error("RELATION_CROSSES_CARD", relation["id"],
@@ -830,8 +986,30 @@ def analyze(spec: Dict[str, Any]) -> Tuple[List[Dict[str, str]], List[Dict[str, 
             if polylines_intersect(relation_layouts[first["id"]]["points"], relation_layouts[second["id"]]["points"]):
                 warnings.append(error("RELATION_CROSSING", first["id"] + " / " + second["id"],
                                       "Relation routes cross; inspect whether this obscures direction or scientific grouping."))
+    trace_layouts: Dict[str, Dict[str, Any]] = {}
+    for link in traces:
+        if link["from"] not in cards or link["to"] not in cards:
+            continue
+        source_card, target_card = cards[link["from"]], cards[link["to"]]
+        source_center = (source_card["x"] + source_card["width"] / 2, source_card["y"] + source_card["height"] / 2)
+        target_center = (target_card["x"] + target_card["width"] / 2, target_card["y"] + target_card["height"] / 2)
+        try:
+            start = boundary(source_card, target_center)
+            end = boundary(target_card, source_center)
+        except CommandError as exc:
+            errors.append(error("AMBIGUOUS_TRACE_GEOMETRY", link["id"], str(exc), "ambiguous_layout"))
+            continue
+        points = [start, end]
+        trace_layouts[link["id"]] = {"points": points}
+        for card_id, card in obstacle_boxes.items():
+            if card_id in (link["from"], link["to"]):
+                continue
+            if segment_intersects_rect(start, end, card):
+                warnings.append(error("CONCLUSION_TRACE_CROSSES_CONTENT", link["id"],
+                                      "Evidence trace may cross " + card_id + "; inspect and simplify the conclusion mapping if it obscures content."))
+
     generated_ids = {"metadata.provenance", "defs.markers", "layer.header", "layer.guides", "layer.sections",
-                     "layer.relations", "layer.cards", "layer.scales", "layer.legend", "legend.background", "legend.title"}
+                     "layer.relations", "layer.traces", "layer.cards", "layer.encodings", "layer.scales", "layer.legend", "legend.background", "legend.title"}
     generated_ids.update(figure["id"] + suffix for suffix in (".canvas", ".accessible-title", ".accessible-description", ".kicker", ".scope"))
     generated_ids.add(message["id"] + ".text")
     generated_ids.add(message["id"] + ".badge")
@@ -846,7 +1024,7 @@ def analyze(spec: Dict[str, Any]) -> Tuple[List[Dict[str, str]], List[Dict[str, 
         generated_ids.update(card_id + ".label.line.%d" % (i + 1) for i in range(len(card["label_lines"])))
         generated_ids.update(card_id + ".qualifier.line.%d" % (i + 1) for i in range(len(card["qualifier_lines"])))
         if card["primary"]:
-            generated_ids.add(card_id + ".badge.primary")
+            generated_ids.update([card_id + ".badge.primary", card_id + ".halo"])
         if card["tentative"]:
             generated_ids.add(card_id + ".badge.claim")
         if card["kind"] == "callout":
@@ -857,6 +1035,15 @@ def analyze(spec: Dict[str, Any]) -> Tuple[List[Dict[str, str]], List[Dict[str, 
         generated_ids.update([relation["id"] + ".path", relation["id"] + ".label", relation["id"] + ".label.background"])
     for scale in scales:
         generated_ids.update([scale["id"] + ".line", scale["id"] + ".label"])
+    for link in traces:
+        generated_ids.add(link["id"] + ".path")
+    for encoding in encodings:
+        generated_ids.update([encoding["id"] + ".block", encoding["id"] + ".title", encoding["id"] + ".scale",
+                              encoding["id"] + ".axis", encoding["id"] + ".axis.min", encoding["id"] + ".axis.max"])
+        generated_ids.update(encoding["id"] + ".title.line.%d" % (index + 1)
+                             for index in range(len(next(item["title_lines"] for item in encoding_layouts if item["id"] == encoding["id"]))))
+        for index, item in enumerate(encoding["items"]):
+            generated_ids.update([item["id"] + ".label", item["id"] + ".track", item["id"] + ".bar", item["id"] + ".value"])
     for semantics, _ in used_relation_keys:
         if RELATION_STYLES[semantics]["marker"] != "none":
             generated_ids.add("marker." + semantics)
@@ -870,6 +1057,10 @@ def analyze(spec: Dict[str, Any]) -> Tuple[List[Dict[str, str]], List[Dict[str, 
     collisions = sorted((set(input_ids) - {figure["id"]}) & generated_ids)
     for identifier in collisions:
         errors.append(error("RESERVED_ID_COLLISION", identifier, "Input ID collides with a generated native-SVG ID; choose another stable ID."))
+    primary_item = primary[0]
+    primary_text = primary_item["label"]
+    if "value" in primary_item:
+        primary_text += ": " + primary_item["value"] + ((" " + primary_item["unit"]) if "unit" in primary_item else "")
     layout = {"figure": figure, "base": base, "margin": margin, "gap": gap,
               "central_lines": central_lines, "central_font": central_size,
               "scope_lines": scope_lines, "scope_font": scope_size, "scope_display": scope_display,
@@ -877,8 +1068,9 @@ def analyze(spec: Dict[str, Any]) -> Tuple[List[Dict[str, str]], List[Dict[str, 
               "legend_row_height": legend_row_height, "legend_row_count": legend_row_count,
               "used_relation_keys": used_relation_keys, "legend_right_rows": right_rows,
               "sections": section_layouts, "section_boxes": section_boxes, "cards": cards,
-              "relations": relation_layouts, "ordered_sections": ordered_sections,
-              "primary_id": primary[0]["id"], "tentative_used": tentative_used}
+              "relations": relation_layouts, "traces": trace_layouts, "encodings": encoding_layouts,
+              "ordered_sections": ordered_sections,
+              "primary_id": primary[0]["id"], "primary_text": primary_text, "tentative_used": tentative_used}
     return errors, warnings, layout
 
 
@@ -990,7 +1182,7 @@ def build_svg(spec: Dict[str, Any], layout: Dict[str, Any], ledger: List[Dict[st
     desc.text = ("Single-page graphical abstract, version %s, reading %s through problem, method, result, conclusion. "
                  "Primary finding: %s. Source-reported and proposed/inferred content use distinct line styles. "
                  "Technical rendering does not certify scientific accuracy." %
-                 (figure["version"], figure["reading_direction"], layout["primary_id"]))
+                 (figure["version"], figure["reading_direction"], layout["primary_text"]))
     metadata = sub(root, "metadata", id="metadata.provenance")
     metadata.text = json.dumps({
         "generator": SKILL_NAME + "/render.py", "generator_version": TOOL_VERSION,
@@ -1000,7 +1192,12 @@ def build_svg(spec: Dict[str, Any], layout: Dict[str, Any], ledger: List[Dict[st
         "reading_direction": figure["reading_direction"], "primary_finding_id": layout["primary_id"],
         "scientific_accuracy": "not_certified_by_renderer", "visual_review": "not_performed_by_renderer",
         "journal_compliance": "not_assessed_without_explicit_task_requirements",
-        "sources": spec["sources"], "ledger": ledger
+        "reproduction": {
+            "deterministic_for_identical_spec_schema_and_tool": True,
+            "verify_command": "python scripts/render.py verify --spec abstract.json --svg abstract.svg --audit reproduction-audit.json",
+            "note": "Source hashes, schema hash, tool version, and the complete input specification are embedded. Font rendering can differ by exporter/platform even when SVG bytes reproduce."
+        },
+        "sources": spec["sources"], "ledger": ledger, "specification": spec
     }, ensure_ascii=False, sort_keys=True)
     defs = sub(root, "defs", id="defs.markers")
     used_semantics = sorted({semantics for semantics, _ in layout["used_relation_keys"]})
@@ -1091,6 +1288,17 @@ def build_svg(spec: Dict[str, Any], layout: Dict[str, Any], ledger: List[Dict[st
                      routed["midpoint"][1] + routed["label_font"] * 0.25,
                      routed["label_font"], "#7E22CE" if tentative else style["color"], anchor="middle")
 
+    traces_layer = sub(root, "g", id="layer.traces", **{"inkscape:groupmode": "layer", "inkscape:label": "Conclusion evidence traces"})
+    for link in spec.get("conclusion_links", []):
+        routed = layout["traces"][link["id"]]
+        group = sub(traces_layer, "g", id=link["id"], **{"data-kind": "conclusion-evidence-trace",
+                    "data-from": link["from"], "data-to": link["to"], "data-trace-kind": link["kind"],
+                    **evidence_attributes(link["evidence"], source_map)})
+        data = "M " + " L ".join(fmt(x) + " " + fmt(y) for x, y in routed["points"])
+        sub(group, "path", id=link["id"] + ".path", d=data, fill="none", stroke=TRACE_STYLE["color"],
+            stroke_width=fmt(TRACE_STYLE["width"]), stroke_dasharray=TRACE_STYLE["dash"],
+            stroke_linecap="round", marker_end=None)
+
     cards_layer = sub(root, "g", id="layer.cards", **{"inkscape:groupmode": "layer", "inkscape:label": "Entities and quantitative callouts"})
     for collection, kind in ((spec["entities"], "entity"), (spec["callouts"], "callout")):
         for item in collection:
@@ -1107,6 +1315,16 @@ def build_svg(spec: Dict[str, Any], layout: Dict[str, Any], ledger: List[Dict[st
             stroke = SECTION_COLORS[section["kind"]]
             stroke_width = "4" if card["primary"] else "1.6"
             fill = "#FFF7ED" if card["primary"] else "#FFFFFF"
+            if card["primary"]:
+                if card["shape"] == "ellipse":
+                    sub(group, "ellipse", id=item["id"] + ".halo", cx=fmt(card["x"] + card["width"] / 2),
+                        cy=fmt(card["y"] + card["height"] / 2), rx=fmt(card["width"] / 2 + 4),
+                        ry=fmt(card["height"] / 2 + 4), fill="none", stroke="#F0B35A", stroke_width="2",
+                        **{"aria-hidden": "true"})
+                else:
+                    sub(group, "rect", id=item["id"] + ".halo", x=fmt(card["x"] - 4), y=fmt(card["y"] - 4),
+                        width=fmt(card["width"] + 8), height=fmt(card["height"] + 8), rx="13",
+                        fill="none", stroke="#F0B35A", stroke_width="2", **{"aria-hidden": "true"})
             if card["shape"] == "ellipse":
                 sub(group, "ellipse", id=item["id"] + ".card", cx=fmt(card["x"] + card["width"] / 2),
                     cy=fmt(card["y"] + card["height"] / 2), rx=fmt(card["width"] / 2), ry=fmt(card["height"] / 2),
@@ -1142,6 +1360,54 @@ def build_svg(spec: Dict[str, Any], layout: Dict[str, Any], ledger: List[Dict[st
             if card["qualifier_lines"]:
                 add_text(group, item["id"] + ".qualifier", item["qualifier"], x, y,
                          card["small_font"], "#465360", lines=card["qualifier_lines"])
+
+    encodings_layer = sub(root, "g", id="layer.encodings", **{"inkscape:groupmode": "layer", "inkscape:label": "Declared quantitative data encodings"})
+    encoding_specs = {item["id"]: item for item in spec.get("encodings", [])}
+    for encoded in layout["encodings"]:
+        encoding = encoding_specs[encoded["id"]]
+        box = encoded["box"]
+        section = section_for(spec, encoding["section_id"])
+        group = sub(encodings_layer, "g", id=encoding["id"], **{"data-kind": "data-encoding",
+                    "data-section-id": encoding["section_id"], "data-axis-min": encoded["min"],
+                    "data-axis-max": encoded["max"], "data-unit": encoded["unit"],
+                    **evidence_attributes(encoding["evidence"], source_map)})
+        sub(group, "rect", id=encoding["id"] + ".block", x=fmt(box["x"]), y=fmt(box["y"]),
+            width=fmt(box["width"]), height=fmt(box["height"]), rx="8", fill="#FFFFFF",
+            stroke="#CBD5E1", stroke_width="1.2")
+        add_text(group, encoding["id"] + ".title", encoding["title"], box["x"] + 8,
+                 box["y"] + encoded["title_font"], encoded["title_font"], "#273440",
+                 weight="bold", lines=encoded["title_lines"])
+        for row, item in zip(encoded["rows"], encoding["items"]):
+            item_group = sub(group, "g", id=item["id"], **{"data-kind": "encoded-value",
+                             "data-value": item["value"], "data-unit": item["unit"],
+                             "data-axis-fraction": fmt(row["fraction"]),
+                             "data-bar-length-user-units": fmt(row["bar_width"]),
+                             **evidence_attributes(item["evidence"], source_map)})
+            y = row["y"]
+            add_text(item_group, item["id"] + ".label", item["label"], box["x"] + 4,
+                     y + encoded["small_font"], encoded["small_font"], "#33404C")
+            track_y = y + encoded["small_font"] * 0.28
+            track_height = encoded["small_font"] * 0.52
+            sub(item_group, "rect", id=item["id"] + ".track", x=fmt(encoded["track_left"]), y=fmt(track_y),
+                width=fmt(encoded["track_width"]), height=fmt(track_height), rx=fmt(track_height / 2),
+                fill=ENCODING_TRACK, stroke="none")
+            sub(item_group, "rect", id=item["id"] + ".bar", x=fmt(encoded["track_left"]), y=fmt(track_y),
+                width=fmt(row["bar_width"]), height=fmt(track_height), rx=fmt(track_height / 2),
+                fill=SECTION_COLORS[section["kind"]], stroke="none")
+            add_text(item_group, item["id"] + ".value", row["value_text"], encoded["track_right"] + 6,
+                     y + encoded["small_font"], encoded["small_font"], "#17212B", weight="bold")
+        axis_y = encoded["axis_y"]
+        axis_data = "M %s %s L %s %s M %s %s L %s %s M %s %s L %s %s" % (
+            fmt(encoded["track_left"]), fmt(axis_y), fmt(encoded["track_right"]), fmt(axis_y),
+            fmt(encoded["track_left"]), fmt(axis_y - 3), fmt(encoded["track_left"]), fmt(axis_y + 3),
+            fmt(encoded["track_right"]), fmt(axis_y - 3), fmt(encoded["track_right"]), fmt(axis_y + 3))
+        scale_group = sub(group, "g", id=encoding["id"] + ".scale", **{"data-kind": "encoding-axis",
+                          **evidence_attributes(encoding["scale"]["evidence"], source_map)})
+        sub(scale_group, "path", id=encoding["id"] + ".axis", d=axis_data, fill="none", stroke="#64748B", stroke_width="1.2")
+        add_text(scale_group, encoding["id"] + ".axis.min", encoded["min_label"], encoded["track_left"],
+                 axis_y + encoded["small_font"] * 1.25, encoded["small_font"] * 0.88, "#465360")
+        add_text(scale_group, encoding["id"] + ".axis.max", encoded["max_label"], encoded["track_right"],
+                 axis_y + encoded["small_font"] * 1.25, encoded["small_font"] * 0.88, "#465360", anchor="end")
 
     scales_layer = sub(root, "g", id="layer.scales", **{"inkscape:groupmode": "layer", "inkscape:label": "Source-bound scale bars"})
     for scale in spec.get("scale_bars", []):
@@ -1196,15 +1462,32 @@ def section_for(spec: Dict[str, Any], section_id: str) -> Dict[str, Any]:
 
 
 def audit_layout(layout: Dict[str, Any]) -> Dict[str, Any]:
+    primary = layout["cards"][layout["primary_id"]]
+    primary_font = primary.get("value_font", primary.get("label_font"))
     return {
         "reading_direction": layout["figure"]["reading_direction"],
         "section_order": [section["id"] for section in layout["ordered_sections"]],
         "primary_finding_id": layout["primary_id"],
+        "primary_finding_text": layout["primary_text"],
         "header_height": layout["header_height"],
         "legend_height": layout["legend_height"],
         "sections": [{"section_id": item["section_id"], "box": item["box"],
-                      "content_used": item["content_used"]} for item in layout["sections"]],
+                      "content_used": item["content_used"],
+                      "content_fill_ratio": item["content_fill_ratio"],
+                      "encoding_ids": item["encoding_ids"]} for item in layout["sections"]],
         "cards": layout["cards"],
+        "encodings": layout["encodings"],
+        "visual_hierarchy": {
+            "central_message_font_user_units": layout["central_font"],
+            "primary_finding_max_font_user_units": primary_font,
+            "supporting_label_font_user_units": layout["base"] * 0.95,
+            "small_text_font_user_units": layout["base"] * 0.78,
+            "primary_emphasis": ["larger value/entity typography", "primary badge", "4-unit stroke", "outer halo"],
+            "section_space_weights": {item["id"]: layout["section_boxes"][item["id"]]["space_weight"]
+                                      for item in layout["ordered_sections"]},
+            "distinct_card_left_edges": sorted({round(card["x"], 4) for card in layout["cards"].values() if "width" in card}),
+            "scope": "Deterministic geometry and type-scale evidence only; actual visual hierarchy still requires preview inspection."
+        },
         "note": "Approximate text metrics and geometry are preflight observations, not visual or scientific certification."
     }
 
@@ -1246,9 +1529,26 @@ def validation_core(spec_path: Path, source_root: Path, audit: Dict[str, Any]
              "tentative": tentative}
             for index, (semantics, tentative) in enumerate(layout["used_relation_keys"])
         ]
+        audit["conclusion_trace_map"] = [
+            {"link_id": link["id"], "from": link["from"], "to": link["to"], "kind": link["kind"],
+             "source_id": link["evidence"]["source_id"], "locator": locator_text(link["evidence"])}
+            for link in spec.get("conclusion_links", [])
+        ]
+        audit["encoding_mapping"] = [
+            {"encoding_id": encoded["id"], "axis": {"min": encoded["min"], "max": encoded["max"], "unit": encoded["unit"]},
+             "items": [{"id": row["id"], "axis_fraction": row["fraction"],
+                        "bar_length_user_units": row["bar_width"], "exact_label": row["value_text"]}
+                       for row in encoded["rows"]],
+             "scope": "Only declared values are mapped to declared axis lengths; no statistic, conversion, rounding, or imputation is performed."}
+            for encoded in layout["encodings"]
+        ]
     audit["counts"] = {"sections": len(spec["sections"]), "entities": len(spec["entities"]),
                        "relations": len(spec["relations"]), "callouts": len(spec["callouts"]),
-                       "scale_bars": len(spec.get("scale_bars", [])), "ledger_entries": len(ledger)}
+                       "scale_bars": len(spec.get("scale_bars", [])),
+                       "conclusion_links": len(spec.get("conclusion_links", [])),
+                       "encodings": len(spec.get("encodings", [])),
+                       "encoded_values": sum(len(item["items"]) for item in spec.get("encodings", [])),
+                       "ledger_entries": len(ledger)}
     return spec, layout, ledger, spec_digest, schema_digest
 
 
@@ -1288,13 +1588,28 @@ def validation_command(args: argparse.Namespace, render_output: bool) -> int:
             if not layout:
                 raise CommandError("Internal layout was not produced despite validation success.", 3, "tool_failure", "LAYOUT_FAILURE")
             svg = build_svg(spec, layout, ledger, spec_digest, schema_digest)
-            ET.fromstring(svg)
+            svg_root = ET.fromstring(svg)
+            produced_ids = [element.get("id") for element in svg_root.iter() if element.get("id")]
+            if len(produced_ids) != len(set(produced_ids)):
+                raise CommandError("Generated SVG contains duplicate IDs.", 3, "tool_failure", "SVG_ID_INVARIANT_FAILURE")
+            text_count = sum(element.tag.endswith("text") for element in svg_root.iter())
+            raster_count = sum(element.tag.endswith("image") for element in svg_root.iter())
+            if text_count == 0 or raster_count:
+                raise CommandError("Generated SVG lost editable native text or gained raster content.", 3, "tool_failure", "SVG_EDITABILITY_INVARIANT_FAILURE")
+            provenance_nodes = [element for element in svg_root.iter() if element.get("id") == "metadata.provenance"]
+            provenance = json.loads(provenance_nodes[0].text) if len(provenance_nodes) == 1 and provenance_nodes[0].text else {}
+            if provenance.get("spec_sha256") != spec_digest or not provenance.get("ledger"):
+                raise CommandError("Generated SVG provenance is incomplete or stale.", 3, "tool_failure", "SVG_PROVENANCE_INVARIANT_FAILURE")
             atomic_write(output_path, svg)
             audit["output_sha256"] = sha256_bytes(svg)
             audit["editable_features"] = {
                 "native_svg": True, "text_elements_remain_text": True, "stable_ids": True,
                 "semantic_groups": True, "named_inkscape_layers": True,
-                "layers": ["header", "guides", "sections", "relations", "cards", "scales", "legend"],
+                "verified_unique_id_count": len(produced_ids), "verified_native_text_element_count": text_count,
+                "raster_image_element_count": raster_count,
+                "embedded_provenance_ledger_entries": len(provenance["ledger"]),
+                "complete_specification_embedded": provenance.get("specification") == spec,
+                "layers": ["header", "guides", "sections", "relations", "traces", "cards", "encodings", "scales", "legend"],
                 "markers": "sequence/causal=arrow at to; inhibition=bar at to; association=no marker"
             }
         audit["status"] = "passed"
@@ -1306,6 +1621,67 @@ def validation_command(args: argparse.Namespace, render_output: bool) -> int:
         audit["errors"].append(error("TOOL_FAILURE", "", str(exc), "tool_failure"))
         return finish(3)
     except Exception as exc:  # never leave a durable audit unwritten after an unexpected fault
+        audit["errors"].append(error("UNEXPECTED_TOOL_FAILURE", "", "%s: %s" % (type(exc).__name__, exc), "tool_failure"))
+        return finish(3)
+
+
+def verify_command(args: argparse.Namespace) -> int:
+    """Re-render in memory twice and compare with the actual delivered SVG bytes."""
+    spec_path = Path(args.spec).resolve()
+    svg_path = Path(args.svg).resolve()
+    source_root = Path(args.source_root).resolve() if args.source_root else spec_path.parent
+    audit_path = Path(args.audit).resolve()
+    audit: Dict[str, Any] = {
+        "status": "failed", "tool": "render.py", "tool_version": TOOL_VERSION, "mode": "verify",
+        "spec": str(spec_path), "svg": str(svg_path), "source_root": str(source_root),
+        "errors": [], "warnings": [], "sources": [], "quote_checks": [], "ledger": [],
+        "scope": "Byte reproducibility and embedded provenance only; not scientific, visual, font, or export certification."
+    }
+
+    def finish(code: int) -> int:
+        atomic_write(audit_path, json_bytes(audit))
+        for item in audit["errors"]:
+            print("%s %s: %s" % (item["code"], item.get("path", ""), item["message"]), file=sys.stderr)
+        print("Reproduction check: %s; audit: %s" % (audit["status"], audit_path), file=sys.stderr if code else sys.stdout)
+        return code
+
+    try:
+        spec, layout, ledger, spec_digest, schema_digest = validation_core(spec_path, source_root, audit)
+        if audit["errors"] or spec is None or not layout:
+            kinds = {item.get("kind") for item in audit["errors"]}
+            return finish(3 if kinds and kinds <= {"tool_failure"} else 2)
+        first = build_svg(spec, layout, ledger, spec_digest, schema_digest)
+        second = build_svg(spec, layout, ledger, spec_digest, schema_digest)
+        delivered = svg_path.read_bytes()
+        deterministic = first == second
+        identical = deterministic and delivered == first
+        audit["reproduction"] = {
+            "spec_sha256": spec_digest, "schema_sha256": schema_digest,
+            "delivered_svg_sha256": sha256_bytes(delivered),
+            "regenerated_svg_sha256": sha256_bytes(first),
+            "second_regenerated_svg_sha256": sha256_bytes(second),
+            "two_regenerations_byte_identical": deterministic,
+            "delivered_svg_byte_identical": identical
+        }
+        if not deterministic:
+            audit["errors"].append(error("NONDETERMINISTIC_RENDER", "svg", "Two in-memory renders differ; do not claim reproducibility.", "tool_failure"))
+            return finish(3)
+        if not identical:
+            audit["errors"].append(error("REPRODUCTION_MISMATCH", "svg",
+                                         "Delivered SVG bytes differ from this exact spec/schema/tool render; re-render or verify the matching addressed edit version."))
+            return finish(4)
+        audit["status"] = "passed"
+        return finish(0)
+    except FileNotFoundError:
+        audit["errors"].append(error("DELIVERED_SVG_MISSING", "svg", "Delivered SVG does not exist: " + str(svg_path), "missing_source"))
+        return finish(2)
+    except CommandError as exc:
+        audit["errors"].append(error(exc.error_code, "", str(exc), exc.kind))
+        return finish(exc.code)
+    except (OSError, ET.ParseError, ValueError, StopIteration) as exc:
+        audit["errors"].append(error("REPRODUCTION_TOOL_FAILURE", "", str(exc), "tool_failure"))
+        return finish(3)
+    except Exception as exc:
         audit["errors"].append(error("UNEXPECTED_TOOL_FAILURE", "", "%s: %s" % (type(exc).__name__, exc), "tool_failure"))
         return finish(3)
 
@@ -1417,6 +1793,38 @@ def check_artifact(record: Dict[str, Any]) -> Tuple[Dict[str, Any], Optional[Dic
             root = ET.fromstring(data)
             if not root.tag.endswith("svg") or not any(element.tag.endswith("text") for element in root.iter()):
                 raise ValueError("SVG lacks native editable text")
+            identifiers = [element.get("id") for element in root.iter() if element.get("id")]
+            if len(identifiers) != len(set(identifiers)):
+                raise ValueError("SVG contains duplicate IDs")
+            layer_labels = [element.get("{http://www.inkscape.org/namespaces/inkscape}label")
+                            for element in root.iter()
+                            if element.get("{http://www.inkscape.org/namespaces/inkscape}groupmode") == "layer"]
+            provenance_nodes = [element for element in root.iter() if element.get("id") == "metadata.provenance"]
+            provenance: Dict[str, Any] = {}
+            provenance_status = "missing"
+            if len(provenance_nodes) == 1 and provenance_nodes[0].text:
+                try:
+                    parsed = json.loads(provenance_nodes[0].text)
+                    if isinstance(parsed, dict):
+                        provenance = parsed
+                        provenance_status = "parsed"
+                    else:
+                        provenance_status = "invalid_not_object"
+                except json.JSONDecodeError:
+                    provenance_status = "invalid_json"
+            checked["svg_structure"] = {
+                "unique_id_count": len(identifiers),
+                "native_text_element_count": sum(element.tag.endswith("text") for element in root.iter()),
+                "named_inkscape_layers": [label for label in layer_labels if label],
+                "source_attributed_element_count": sum(element.get("data-source-id") is not None for element in root.iter()),
+                "provenance_status": provenance_status,
+                "spec_sha256": provenance.get("spec_sha256"),
+                "schema_sha256": provenance.get("schema_sha256"),
+                "figure_version": provenance.get("figure_version"),
+                "ledger_entries": len(provenance.get("ledger", [])) if isinstance(provenance.get("ledger"), list) else 0,
+                "declared_source_count": len(provenance.get("sources", [])) if isinstance(provenance.get("sources"), list) else 0,
+                "complete_specification_embedded": isinstance(provenance.get("specification"), dict)
+            }
         elif suffix == ".png":
             if not data.startswith(b"\x89PNG\r\n\x1a\n") or len(data) < 24:
                 raise ValueError("invalid PNG signature/truncated header")
@@ -1472,6 +1880,13 @@ def export_audit_cross_check(result: Dict[str, Any], records: List[Dict[str, Any
             if isinstance(source, str) and Path(source).resolve() != Path(record["path"]).resolve():
                 errors.append(error("EXPORT_SOURCE_SVG_MISMATCH", "export_checks.audit",
                                     "Export audit targeted %s but the delivered editable SVG is %s; re-export the final version." % (source, record["path"]), "artifact_failure"))
+            inspected_hash = audit.get("svg_inspection", {}).get("sha256") if isinstance(audit.get("svg_inspection"), dict) else None
+            if inspected_hash and inspected_hash != svg_hash:
+                errors.append(error("EXPORT_SOURCE_SVG_STALE", "export_checks.audit",
+                                    "Delivered SVG hash differs from the SVG actually exported; re-export the final SVG instead of reusing previews.", "artifact_failure"))
+            if audit.get("source_svg_unchanged_during_export") is False:
+                errors.append(error("EXPORT_SOURCE_CHANGED_DURING_RUN", "export_checks.audit",
+                                    "The export audit detected that its source SVG changed during export; do not certify those previews.", "artifact_failure"))
             break
     for format_name, expected_kind in (("png", ".png"), ("pdf", ".pdf")):
         record = exports.get(format_name) if isinstance(exports.get(format_name), dict) else None
@@ -1499,6 +1914,170 @@ def export_audit_cross_check(result: Dict[str, Any], records: List[Dict[str, Any
         errors.append(error("EDITABLE_SVG_NOT_VERIFIED", "artifacts",
                             "No verified editable SVG artifact exists to compare with the export audit.", "artifact_failure"))
     return errors
+
+
+def check_change_provenance(result: Dict[str, Any], artifacts: List[Dict[str, Any]]
+                            ) -> Tuple[bool, List[Dict[str, Any]], List[Dict[str, str]]]:
+    """Validate explicitly referenced edit audits; support pre-existing SVGs without embedded renderer metadata."""
+    errors: List[Dict[str, str]] = []
+    records: List[Dict[str, Any]] = []
+    valid_version = False
+    delivered = {str(Path(item["path"]).resolve()): item for item in artifacts
+                 if Path(item["path"]).suffix.lower() == ".svg" and item.get("verification") == "present"}
+    for index, change in enumerate(result.get("changes", [])):
+        if not isinstance(change, dict):
+            continue
+        operation_name = str(change.get("operation", change.get("type", change.get("kind", "")))).casefold()
+        if "edit" not in operation_name:
+            continue
+        value = change.get("audit") or change.get("audit_path")
+        if not isinstance(value, str) or not value:
+            continue
+        path = Path(value)
+        record: Dict[str, Any] = {"change_index": index, "audit": str(path), "status": "failed"}
+        records.append(record)
+        if not path.is_file():
+            errors.append(error("CHANGE_AUDIT_MISSING", "changes[%d]" % index,
+                                "Declared change/provenance audit does not exist: " + str(path), "artifact_failure"))
+            continue
+        try:
+            change_audit = read_json(path)
+        except CommandError as exc:
+            errors.append(error("CHANGE_AUDIT_UNREADABLE", "changes[%d]" % index, str(exc), "tool_failure"))
+            continue
+        if not isinstance(change_audit, dict):
+            errors.append(error("CHANGE_AUDIT_INVALID", "changes[%d]" % index, "Change audit must be a JSON object.", "artifact_failure"))
+            continue
+        record["tool"] = change_audit.get("tool")
+        record["audit_status"] = change_audit.get("status")
+        if change_audit.get("tool") != "edit_svg.py" or change_audit.get("status") != "passed":
+            errors.append(error("CHANGE_AUDIT_NOT_PASSED", "changes[%d]" % index,
+                                "A declared edit audit must be a real passed edit_svg.py audit for version provenance.", "artifact_failure"))
+            continue
+        output_svg = change_audit.get("output_svg")
+        output_hash = change_audit.get("output_sha256")
+        delivered_record = delivered.get(str(Path(output_svg).resolve())) if isinstance(output_svg, str) else None
+        if delivered_record is None or not output_hash or delivered_record.get("actual_sha256") != output_hash:
+            errors.append(error("CHANGE_OUTPUT_NOT_DELIVERED", "changes[%d]" % index,
+                                "The passed edit audit's exact output SVG/hash is not the delivered editable artifact.", "artifact_failure"))
+            continue
+        source_svg = change_audit.get("source_svg")
+        source_hash = change_audit.get("source_sha256")
+        if not isinstance(source_svg, str) or not Path(source_svg).is_file() or sha256_file(Path(source_svg)) != source_hash:
+            errors.append(error("CHANGE_SOURCE_VERSION_MISSING", "changes[%d]" % index,
+                                "The original SVG named by the edit audit is missing or no longer matches its recorded hash.", "artifact_failure"))
+            continue
+        record["status"] = "passed"
+        record["source_svg"] = source_svg
+        record["source_sha256"] = source_hash
+        record["output_svg"] = output_svg
+        record["output_sha256"] = output_hash
+        valid_version = True
+    return valid_version, records, errors
+
+
+def check_reproduction_provenance(result: Dict[str, Any], artifacts: List[Dict[str, Any]]
+                                  ) -> Tuple[bool, Optional[Dict[str, Any]], List[Dict[str, str]]]:
+    declaration = result.get("reproduction")
+    if declaration is None:
+        return False, None, []
+    errors: List[Dict[str, str]] = []
+    if not isinstance(declaration, dict):
+        return False, None, [error("REPRODUCTION_RECORD_INVALID", "reproduction",
+                                   "reproduction must contain status and the real verify audit path.", "result_contract")]
+    value = declaration.get("audit") or declaration.get("audit_path")
+    record: Dict[str, Any] = {"audit": value, "status": "failed"}
+    if not isinstance(value, str) or not value:
+        return False, record, [error("REPRODUCTION_AUDIT_PATH_MISSING", "reproduction",
+                                     "Name the actual render.py verify audit.", "artifact_failure")]
+    path = Path(value)
+    if not path.is_file():
+        return False, record, [error("REPRODUCTION_AUDIT_MISSING", "reproduction",
+                                     "Declared reproduction audit does not exist: " + str(path), "artifact_failure")]
+    try:
+        verify_audit = read_json(path)
+    except CommandError as exc:
+        return False, record, [error("REPRODUCTION_AUDIT_UNREADABLE", "reproduction", str(exc), "tool_failure")]
+    if not isinstance(verify_audit, dict):
+        return False, record, [error("REPRODUCTION_AUDIT_INVALID", "reproduction.audit",
+                                     "Reproduction audit root must be an object.", "artifact_failure")]
+    reproduction = verify_audit.get("reproduction", {})
+    if not isinstance(reproduction, dict):
+        return False, record, [error("REPRODUCTION_AUDIT_INVALID", "reproduction.audit",
+                                     "Reproduction audit lacks a reproduction object.", "artifact_failure")]
+    if declaration.get("status") != "passed" or verify_audit.get("status") != "passed":
+        errors.append(error("REPRODUCTION_NOT_PASSED", "reproduction.status",
+                            "Complete cannot claim a missing/failed reproduction check.", "artifact_failure"))
+    if (verify_audit.get("tool") != "render.py" or verify_audit.get("mode") != "verify" or
+            reproduction.get("two_regenerations_byte_identical") is not True or
+            reproduction.get("delivered_svg_byte_identical") is not True):
+        errors.append(error("REPRODUCTION_AUDIT_INVALID", "reproduction.audit",
+                            "The audit must be a real passed byte-identical render.py verify run.", "artifact_failure"))
+    svg_path = verify_audit.get("svg")
+    delivered = next((item for item in artifacts
+                      if Path(item["path"]).suffix.lower() == ".svg" and item.get("verification") == "present" and
+                      isinstance(svg_path, str) and Path(item["path"]).resolve() == Path(svg_path).resolve()), None)
+    if delivered is None or delivered.get("actual_sha256") != reproduction.get("delivered_svg_sha256"):
+        errors.append(error("REPRODUCTION_OUTPUT_NOT_DELIVERED", "reproduction.audit",
+                            "The verified exact SVG path/hash is not the delivered editable artifact.", "artifact_failure"))
+    spec_path = verify_audit.get("spec")
+    if not isinstance(spec_path, str) or not Path(spec_path).is_file():
+        errors.append(error("REPRODUCTION_SPEC_MISSING", "reproduction.audit",
+                            "The exact spec used for verification must still exist for independent reproduction.", "artifact_failure"))
+    elif sha256_file(Path(spec_path)) != reproduction.get("spec_sha256"):
+        errors.append(error("REPRODUCTION_SPEC_STALE", "reproduction.audit",
+                            "The spec changed after verification; re-render and re-verify the final figure.", "artifact_failure"))
+    if not errors:
+        record.update(status="passed", spec=spec_path, spec_sha256=reproduction.get("spec_sha256"),
+                      svg=svg_path, svg_sha256=reproduction.get("delivered_svg_sha256"))
+    return not errors, record, errors
+
+
+def verify_result_source_records(result: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List[Dict[str, str]]]:
+    records: List[Dict[str, Any]] = []
+    errors: List[Dict[str, str]] = []
+    sources = result.get("sources")
+    if not isinstance(sources, list) or not sources:
+        return records, [error("RESULT_SOURCES_EMPTY", "sources",
+                               "Complete requires actual source records with absolute paths, real hashes, and used locators.", "result_contract")]
+    for index, source in enumerate(sources):
+        path_text = "sources[%d]" % index
+        if not isinstance(source, dict):
+            errors.append(error("RESULT_SOURCE_RECORD_INVALID", path_text,
+                                "Each complete-result source must be an object with path/file, sha256, and locators.", "result_contract"))
+            continue
+        value = source.get("path") or source.get("file")
+        record: Dict[str, Any] = {"index": index, "source_id": source.get("source_id"), "path": value}
+        records.append(record)
+        if not isinstance(value, str) or not value:
+            errors.append(error("RESULT_SOURCE_PATH_REQUIRED", path_text, "Source path/file is required.", "result_contract"))
+            continue
+        path = Path(value)
+        if not path.is_absolute():
+            errors.append(error("RESULT_SOURCE_PATH_NOT_ABSOLUTE", path_text, "Use the actual absolute runtime source path.", "result_contract"))
+            continue
+        if not path.is_file():
+            errors.append(error("RESULT_SOURCE_MISSING", path_text, "Declared source file does not exist: " + str(path), "missing_evidence"))
+            continue
+        declared_hash = source.get("sha256")
+        if not isinstance(declared_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", declared_hash):
+            errors.append(error("RESULT_SOURCE_HASH_REQUIRED", path_text, "Declare the exact lowercase source SHA-256.", "result_contract"))
+            continue
+        actual_hash = sha256_file(path)
+        record["actual_sha256"] = actual_hash
+        if actual_hash != declared_hash:
+            errors.append(error("RESULT_SOURCE_HASH_MISMATCH", path_text,
+                                "Source file changed after its result hash was recorded; re-read and reconcile the figure.", "source_mismatch"))
+            continue
+        locators = source.get("locators", source.get("used_locators", source.get("locator")))
+        has_locators = (isinstance(locators, str) and bool(locators.strip())) or (isinstance(locators, list) and bool(locators))
+        has_locators = has_locators or any(key in source for key in ("page", "section", "lines", "paragraph", "figure", "panel", "table", "cell", "svg_id"))
+        if not has_locators:
+            errors.append(error("RESULT_SOURCE_LOCATORS_REQUIRED", path_text,
+                                "Record the source locators actually used; file/hash alone is not an evidence map.", "missing_evidence"))
+            continue
+        record["status"] = "verified"
+    return records, errors
 
 
 def check_result(case_path: Path, result_path: Path, audit_path: Path) -> int:
@@ -1539,6 +2118,11 @@ def check_result(case_path: Path, result_path: Path, audit_path: Path) -> int:
         if status not in ("partial", "complete", "failed", "in_progress"):
             audit["errors"].append(error("STATUS_INVALID", "status", "Use honest partial/complete/failed/in_progress status.", "result_contract"))
         if status == "complete":
+            source_records, source_errors = verify_result_source_records(result)
+            audit["source_records"] = source_records
+            audit["errors"].extend(source_errors)
+            audit["checks"].append({"name": "result_source_records_verified", "status": "passed" if not source_errors else "failed",
+                                    "count": len(source_records)})
             if unresolved:
                 audit["errors"].append(error("CONTRACT_FIELDS_UNRESOLVED", "status",
                                              "Complete is not allowed with null contract fields: " + ", ".join(unresolved), "result_contract"))
@@ -1546,6 +2130,32 @@ def check_result(case_path: Path, result_path: Path, audit_path: Path) -> int:
             if missing_formats:
                 audit["errors"].append(error("PREVIEWS_MISSING", "status",
                                              "Complete requires real editable SVG and PNG/PDF previews; missing: " + ", ".join(missing_formats), "artifact_failure"))
+            svg_records = [item for item in audit["artifacts"]
+                           if Path(item["path"]).suffix.lower() == ".svg" and item.get("verification") == "present"]
+            edit_provenance_ok, change_records, change_errors = check_change_provenance(result, audit["artifacts"])
+            audit["change_audits"] = change_records
+            audit["errors"].extend(change_errors)
+            reproduction_ok, reproduction_record, reproduction_errors = check_reproduction_provenance(result, audit["artifacts"])
+            audit["reproduction_audit"] = reproduction_record
+            audit["errors"].extend(reproduction_errors)
+            embedded_provenance_ok = False
+            for item in svg_records:
+                structure = item.get("svg_structure", {})
+                valid = (structure.get("provenance_status") == "parsed" and
+                         structure.get("ledger_entries", 0) > 0 and
+                         structure.get("declared_source_count", 0) > 0 and
+                         structure.get("source_attributed_element_count", 0) > 0 and
+                         structure.get("complete_specification_embedded") is True and
+                         bool(structure.get("spec_sha256")) and bool(structure.get("schema_sha256")))
+                embedded_provenance_ok = embedded_provenance_ok or valid
+            provenance_ok = edit_provenance_ok or reproduction_ok
+            audit["checks"].append({"name": "delivered_svg_reproducible_provenance", "status": "passed" if provenance_ok else "failed",
+                                    "embedded_metadata_present": embedded_provenance_ok,
+                                    "byte_verify_audit_passed": reproduction_ok, "addressed_edit_audit_passed": edit_provenance_ok,
+                                    "required": "real passed verify audit or addressed-edit audit matching the delivered SVG hash; embedded metadata alone is supporting evidence, not proof"})
+            if not provenance_ok:
+                audit["errors"].append(error("SVG_PROVENANCE_INCOMPLETE", "artifacts",
+                                             "Complete requires a real passed render.py verify audit or edit_svg.py audit matching the delivered SVG and preserved spec/original; embedded metadata alone is insufficient.", "artifact_failure"))
             review = result.get("review") if isinstance(result.get("review"), dict) else {}
             if review.get("source_review") != "completed_by_agent":
                 audit["errors"].append(error("SOURCE_REVIEW_NOT_ATTESTED", "review.source_review",
@@ -1590,6 +2200,12 @@ def make_parser() -> argparse.ArgumentParser:
             command.add_argument("--output", required=True, help="Native layered SVG output")
         command.add_argument("--audit", required=True, help="Durable validation/provenance audit JSON")
         command.set_defaults(handler=lambda args, flag=is_render: validation_command(args, flag))
+    verify = commands.add_parser("verify", help="Prove a delivered SVG reproduces byte-for-byte from the exact spec")
+    verify.add_argument("--spec", required=True, help="Exact source-bound specification JSON")
+    verify.add_argument("--source-root", help="Resolve relative evidence files; default: spec directory")
+    verify.add_argument("--svg", required=True, help="Delivered native SVG to compare")
+    verify.add_argument("--audit", required=True, help="Reproduction audit JSON")
+    verify.set_defaults(handler=verify_command)
     check = commands.add_parser("check-result", help="Verify result contract, artifacts, exports, and review attestations")
     check.add_argument("--case", required=True, help="Actual /input/case.json")
     check.add_argument("--result", required=True, help="Actual /app/output/result.json")

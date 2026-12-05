@@ -13,11 +13,21 @@ which a reader can follow **problem → method → result → conclusion**, see 
 primary finding**, and trace every entity, relation, value, and qualifier back to
 the supplied material.
 
-The package contains eight UTF-8 text files: `SKILL.md`, this document, three Python
+The package contains nine UTF-8 text files: `SKILL.md`, this document, three Python
 scripts (`render.py` and `edit_svg.py` are standard-library only; `export_check.py`
-adds optional detected exporters), one local JSON Schema, and two deliberately
-synthetic example inputs. It contains no official case, prepared official answer,
-font binary, exporter, pre-rendered output, or test artifact.
+adds optional detected exporters), one local JSON Schema, two deliberately
+synthetic example inputs, and the preserved `GITHUB_URL.txt`. It contains no
+official case, prepared official answer, font binary, exporter, pre-rendered output,
+or test artifact.
+
+The public challenge/rubric used for design alignment is
+<https://play.bohrium.com/challenges/graphical-abstract-7030fff2>: actual effect,
+quality/efficiency gain, method innovation, reliable experience, and reusable
+documentation. No hidden case, whiteboard, or score is included here. Version 1.1
+focuses on those public criteria with conclusion-to-evidence links, declared numeric
+bar encodings, stronger primary-finding/type hierarchy, byte-reproduction checks,
+read-only edit ID inventories, decoded nonblank-PNG and native-PDF-text checks, and
+stale-preview/provenance rejection.
 
 ## 2. Triggers and non-triggers
 
@@ -105,6 +115,16 @@ Write down, in this order:
    qualifiers. Use `association` when the source does not establish direction.
 6. **Quantitative callouts** — exact value string, unit (or explicit `unitless`),
    comparator, and qualifier, each with a data locator.
+7. **Conclusion evidence chain** — map each conclusion card to declared
+   problem/method/result entities or callouts using `conclusion_links` with kind
+   `supports`, `qualifies`, or `limits`. These are not scientific relations and do
+   not create arrowheads. An unmapped conclusion card produces
+   `CONCLUSION_EVIDENCE_UNMAPPED`; a missing source, reversed section role, or
+   conclusion-supports-itself chain is not acceptable.
+8. **Data encoding where useful** — for two to six exact numeric values sharing one
+   unit, declare a horizontal `encodings` block and its presentation axis. Preserve
+   the displayed value/min/max strings verbatim. Do not use bars for ranges,
+   non-numeric results, silently converted units, or values outside the axis.
 
 ### 4.3 Claim status is part of the drawing
 
@@ -166,13 +186,15 @@ downloads a schema or follows a remote reference.
 
 | Field | Meaning |
 |---|---|
-| `schema_version` | Exactly `1.0`. |
+| `schema_version` | Exactly `1.1`. |
 | `synthetic_example` | Optional boolean; true only in the invented fixture. |
 | `figure` | Stable ID, version, canvas width/height, `reading_direction`, background, requested font family, base font size. |
 | `sources` | Declared local files with real SHA-256, optional version/kind. |
 | `central_message` | Sourced message and claim status. |
 | `scope` | Sourced population/condition/comparator/qualifiers. |
 | `sections` | Exactly four: problem, method, result, conclusion, with `order` 1–4, title, sourced summary. |
+| `conclusion_links` | Optional but recommended `supports`/`qualifies`/`limits` evidence chains from a non-conclusion card to a conclusion card. |
+| `encodings` | Optional native horizontal bars: exact numeric strings, shared exact unit, explicit exact min/max axis, per-value evidence. |
 | `entities` | Labelled research objects with section, type, shape, claim status, optional qualifier/primary. |
 | `relations` | Sourced `from`/`to` entity pairs, semantics, claim status, optional label and absolute waypoints. |
 | `callouts` | Exact value/unit/comparison/qualifier with claim status and optional primary. |
@@ -183,11 +205,14 @@ across revisions. An ID is an internal identifier, never evidence for a name.
 
 ### Deterministic layout
 
-- `left_to_right`: four equal columns, one card column per section.
-- `top_to_bottom`: four equal rows, cards flowing in two columns per section.
+- `left_to_right`: four ordered columns, one card column per section; the result
+  column has a fixed 1.12 space weight. `top_to_bottom`: four ordered rows with a
+  fixed 1.08 result-row weight and cards flowing in two columns.
 - Section order and the primary card's position are deterministic; the primary card
-  is placed first in the result section. Re-running the same spec produces
-  byte-identical SVG (verified by hash in testing).
+  is placed first in the result section and receives larger value/entity type, a
+  badge, stronger stroke, and an outer halo. Sparse-panel ratios and type/alignment
+  observations are reported for visual review. Re-running the same spec produces
+  byte-identical SVG; `verify` proves this against the delivered bytes.
 - Fonts are **not** auto-shrunk to fit. Overflow, excessive wrapping, more than six
   cards per section, over-long routes, and canvas limits produce actionable errors.
 - Relation endpoints are computed on card boundaries; optional absolute waypoints
@@ -198,15 +223,23 @@ across revisions. An ID is an internal identifier, never evidence for a name.
   `association` no marker; dashed means interpretation/proposed mechanism.
 - Scale bars are drawn only when declared with sourced labels; their length is a
   presentation value, not an image calibration.
+- For numeric encodings the only arithmetic is `(value-min)/(max-min)` multiplied by
+  the declared track length. Exact source strings remain visible; no unit conversion,
+  statistic, imputation, clamping, or value rounding occurs. Axis endpoints are a
+  declared presentation choice tied to evidence, not a claim that the paper chose
+  that axis. Each value→fraction→SVG-length mapping is recorded in the audit.
 
 ### Native editable output
 
 The SVG contains named Inkscape-compatible layers (`header`, `guides`, `sections`,
-`relations`, `cards`, `scales`, `legend`), semantic groups with `data-kind`,
-`data-claim-type`, and `data-source-*` attributes, stable IDs, native `<text>` with
-deterministic `<tspan>` line IDs, native markers, and `metadata.provenance` holding
-the spec/schema hashes, figure version, sources, and full ledger. No rasterized
-labels are produced. `scientific_accuracy` and `visual_review` stay unassessed.
+`relations`, `traces`, `cards`, `encodings`, `scales`, `legend`), semantic groups
+with `data-kind`, `data-claim-type`, `data-source-*`, exact bar-value/axis attributes,
+stable IDs, native `<text>` with deterministic `<tspan>` line IDs, and native markers.
+`metadata.provenance` holds the spec/schema hashes, figure version, sources, full
+ledger, reproduction command, and the complete input specification. The renderer
+re-parses its own output and verifies unique IDs, native text, no raster images, and
+provenance before reporting success. No rasterized labels are produced.
+`scientific_accuracy` and `visual_review` stay unassessed.
 
 ## 6. Commands and full invocation
 
@@ -229,11 +262,39 @@ python /skills/weekly-skill/scripts/render.py render \
 Relative evidence paths resolve under `--source-root`; absolute local paths are
 accepted, and without `--source-root` they resolve relative to the spec. The audit
 records spec/schema/output hashes, source and quote states, ledger, layout geometry,
-relation-to-marker mapping, legend mapping, counts, errors, and warnings.
+relation-to-marker mapping, conclusion-trace and exact value→bar mappings, legend
+mapping, visual-hierarchy observations, counts, errors, and warnings.
+
+### Reproduce the delivered bytes
+
+```sh
+python /skills/weekly-skill/scripts/render.py verify \
+  --spec /app/work/abstract.json --source-root /input \
+  --svg /app/output/abstract.svg --audit /app/output/reproduction-audit.json
+```
+
+`verify` validates the real sources again, renders twice in memory, and compares
+both outputs and the delivered SVG byte-for-byte. Exit 0 means exact reproduction;
+exit 4 means the delivered file belongs to another version (including an addressed
+edit); exits 2/3 cover validation/tool failures. It does not compare raster pixels
+across platforms and does not certify science. For an unedited `complete` result,
+record the audit as `reproduction: {status: "passed", audit: "/app/output/reproduction-audit.json"}`.
+For an edited SVG, retain the passed edit audit instead of claiming that the
+original spec regenerates the edited bytes.
 
 ### Source-preserving edit
 
-Compute the actual source hash, then write `/app/work/edit-plan.json`:
+Compute the actual source hash and inspect actual stable IDs/current values without
+modifying the SVG:
+
+```sh
+python /skills/weekly-skill/scripts/edit_svg.py inspect \
+  --source /app/work/abstract-v1.svg --audit /app/work/id-inventory.json
+```
+
+The inventory records ordered IDs, tags, current attributes, exact editable text,
+and whether an element is a simple text target. Copy `before` values from it rather
+than guessing. Then write `/app/work/edit-plan.json`:
 
 ```json
 {
@@ -250,6 +311,7 @@ Compute the actual source hash, then write `/app/work/edit-plan.json`:
       "confirmation": "pending",
       "source": {
         "file": "actual-source.md",
+        "sha256": "REPLACE_WITH_REAL_64_CHARACTER_LOWERCASE_SHA256",
         "section": "Results",
         "lines": "10-12",
         "quote": "Actual supporting quote"
@@ -265,6 +327,7 @@ Compute the actual source hash, then write `/app/work/edit-plan.json`:
       "confirmation": "not_required",
       "source": {
         "file": "actual-source.md",
+        "sha256": "REPLACE_WITH_REAL_64_CHARACTER_LOWERCASE_SHA256",
         "section": "Results",
         "lines": "10-12",
         "quote": "Actual supporting quote"
@@ -276,7 +339,11 @@ Compute the actual source hash, then write `/app/work/edit-plan.json`:
 
 This illustrates the interface only; it is not permission to invent old/new
 scientific text. `confirmation` is `pending`, `confirmed`, or `not_required` and is
-never upgraded by the script.
+never upgraded by the script. `source.sha256` is optional for compatibility but
+strongly recommended; when supplied it is verified, and the actual evidence hash is
+always recorded. Text-source `lines` must be `N`/`N-M` and actually contain the
+quote. No-op before/after values, missing locators, and version/quote/line mismatches
+fail without creating an output.
 
 ```sh
 python /skills/weekly-skill/scripts/edit_svg.py \
@@ -325,9 +392,15 @@ Checks include:
 - SVG self-containment, unique IDs, native editable text, font sizes and stroke
   widths **at the requested physical size**;
 - PNG signature/chunk CRC/IEND, actual pixels versus requested size, truthful pHYs
-  DPI written only after pixel dimensions match, and color type;
+  DPI written only after pixel dimensions match, color type, and (for supported
+  non-interlaced 8-bit gray/RGB/alpha PNGs at most 25 megapixels) zlib-decoded
+  non-background ink coverage/bounds. Zero decoded ink fails; unsupported formats
+  stay honestly unobserved rather than blocking export;
 - PDF signature/EOF, page geometry, and single-page count via PyMuPDF/`pdfinfo` with
-  a labelled MediaBox-count fallback;
+  a labelled MediaBox-count fallback. When PyMuPDF text extraction is available,
+  normalized SVG text/tspan strings are compared with the PDF page text; zero
+  coverage fails as rasterized/missing labels, while partial coverage is disclosed
+  as a best-effort observation requiring visual inspection;
 - PDF font resources and embedding via `pdffonts` or PyMuPDF font-program extraction
   (empty extraction is not called embedded; with no inspector it is unverified), and
   requested-versus-exported family correspondence for non-generic families;
@@ -352,12 +425,26 @@ python /skills/weekly-skill/scripts/render.py check-result \
 
 This verifies the original `case_id`, verbatim `output_contract`, presence of every
 original field, list-valued `sources`/`uncertainty`/`changes`, artifact absolute
-paths, non-empty real SVG/PNG/PDF signatures, and declared hashes. For
-`status: complete` it additionally requires resolved contract fields, real
-SVG+PNG+PDF, both agent review attestations, and an export record whose **actual
-audit file** reports `passed`, whose source SVG is the delivered SVG, and whose
-verified preview paths and hashes match the delivered previews. A claimed status
-string alone is never accepted.
+paths, non-empty real SVG/PNG/PDF signatures, unique SVG IDs/native text, and
+declared hashes. For `status: complete` it additionally requires nonempty `sources`
+objects whose absolute files, declared SHA-256 values, and used locators all verify;
+resolved contract fields, real SVG+PNG+PDF, both agent review attestations, and an
+export record whose
+**actual audit file** reports `passed`, whose source SVG path **and SHA-256** are the
+delivered SVG, and whose verified preview paths/hashes match the delivered previews.
+A same-path edit after export therefore fails as stale rather than slipping through.
+
+Complete also needs version provenance. For an unedited render declare
+`"reproduction":{"status":"passed","audit":"/app/output/reproduction-audit.json"}`:
+the real `render.py verify` audit must report two identical renders and delivered
+byte identity, and its exact spec and delivered SVG hashes must still exist and
+match. For an edited SVG, `changes` names a real passed `edit_svg.py` audit, for
+example `{"operation":"addressed_edit","audit":"/app/output/edit-audit.json"}`.
+The latter supports pre-existing SVGs without renderer metadata, but its original
+file/hash and exact delivered output/hash must still exist and match. Embedded
+metadata is retained as supporting evidence but is not sufficient by itself.
+Missing, changed, stale, or unpassed declared audits fail. A claimed status string
+alone is never accepted.
 
 ## 7. Dependencies and fonts
 
@@ -412,19 +499,27 @@ python /skills/weekly-skill/scripts/render.py render \
   --output /app/work/synthetic-demo/synthetic.svg \
   --audit /app/work/synthetic-demo/render-audit.json
 
+python /skills/weekly-skill/scripts/render.py verify \
+  --spec /skills/weekly-skill/examples/synthetic_abstract.json \
+  --source-root /skills/weekly-skill/examples \
+  --svg /app/work/synthetic-demo/synthetic.svg \
+  --audit /app/work/synthetic-demo/reproduction-audit.json
+
 python /skills/weekly-skill/scripts/export_check.py \
   --svg /app/work/synthetic-demo/synthetic.svg \
   --output-dir /app/work/synthetic-demo --basename synthetic \
   --audit /app/work/synthetic-demo/export-audit.json --dpi 300 --require-color RGB
 ```
 
-With a supported exporter this yields one layered SVG, real PNG/PDF, and two audits;
+With a supported exporter this yields one layered SVG, real PNG/PDF, and three audits;
 without one, the SVG and render audit are still real and export status is honestly
 failed. The invented fixture has four ordered sections, a scoped central message,
-one primary 67% versus 42% callout, a reported association (no arrow), a method
-sequence arrow, and a **proposed** inhibition drawn dashed with an end bar and a
-`PROPOSED MECHANISM` badge; the visual key has exactly those three used relation
-encodings. These statements describe only the fixture's intended mapping.
+one primary 67% versus 42% callout, a native two-bar encoding on an explicitly
+declared 0–100% presentation axis, a conclusion-to-response evidence trace, a
+reported association (no arrow), a method sequence arrow, and a **proposed**
+inhibition drawn dashed with an end bar and a `PROPOSED MECHANISM` badge. The visual
+key has exactly the three used relation encodings plus the independent trace/bar
+explanations. These statements describe only the fixture's intended mapping.
 
 To test addressed editing, hash the generated SVG and adapt the plan above to a real
 existing text ID (for example `entity.marker.label` in this fixture), writing to a
@@ -441,12 +536,17 @@ rebuild.
 |  | 3 | I/O, schema resource, XML, or other tool failure. Preserve prior outputs and report the exception. A run whose errors are all `tool_failure` uses 3; mixed or specification/evidence errors use 2. An unexpected internal fault is recorded as `UNEXPECTED_TOOL_FAILURE` (3) and the audit is still written. |
 | `render.py init-result` | 0 | Valid partial result written. |
 |  | 2 | Missing case ID, invalid result, or case-ID mixing refused. |
+| `render.py verify` | 0 | Two in-memory renders and the delivered unedited SVG are byte-identical. |
+|  | 2/3 | Invalid input/evidence or tool failure. |
+|  | 4 | Delivered bytes differ from this spec/version; use the matching edit audit for an edited version. |
 | `render.py check-result` | 0 | Contract/artifact checks passed for the declared status. |
 |  | 2/3 | Invalid input or tool failure. |
 |  | 4 | Missing/changed contract fields or artifacts, invalid formats, or a `complete` claim contradicted by exports/review. |
 | `edit_svg.py` | 0 | New version written and byte/XML/source invariants passed; meaning not certified. |
-|  | 2 | Plan/evidence/version/before-state/ID/operation problem; no fuzzy edit or overwrite. |
+|  | 2 | Plan/evidence/version/before-state/ID/no-op/operation problem; no fuzzy edit or overwrite. |
 |  | 3 | Parse/index/I/O/invariant failure; output not written. |
+| `edit_svg.py inspect` | 0 | Read-only stable-ID/current-value inventory written; source hash and bytes unchanged. |
+|  | 2/3 | Input/audit conflict, missing source, or parse/I/O failure. |
 | `export_check.py` | 0 | Required checks passed, or an explicit font-only exception leaves honest `partial`. |
 |  | 2 | Invalid CLI dimensions/aspect ratio/basename/DPI/timeout. |
 |  | 4 | Missing exporter, exporter failure, invalid output, or failed required check. |
@@ -458,11 +558,19 @@ Frequent actionable codes: `SOURCE_MISSING`, `SOURCE_QUOTE_MISMATCH`,
 `LOCATOR_REQUIRED`, `UNKNOWN_SOURCE_ID`,
 `UNKNOWN_RELATION_ENDPOINT`, `RELATION_CLAIM_MISMATCH`, `PRIMARY_FINDING_COUNT`,
 `NARRATIVE_SEQUENCE_INVALID`, `UNIT_REQUIRED`, `SECTION_CONTENT_OVERFLOW`,
-`CARD_TEXT_TOO_LONG`, `RELATION_CROSSES_CARD`, `BEFORE_MISMATCH`,
+`CARD_TEXT_TOO_LONG`, `RELATION_CROSSES_CARD`, `LAYOUT_SPARSE_SECTION`,
+`CONCLUSION_EVIDENCE_UNMAPPED`, `CONCLUSION_LINK_TARGET_SECTION`,
+`ENCODING_UNIT_MISMATCH`, `ENCODING_VALUE_OUTSIDE_AXIS`, `ENCODING_LABEL_OVERFLOW`,
+`BEFORE_MISMATCH`, `NO_OP_EDIT`, `EVIDENCE_VERSION_MISMATCH`, `REPRODUCTION_MISMATCH`,
+`REPRODUCTION_SPEC_STALE`, `REPRODUCTION_OUTPUT_NOT_DELIVERED`,
 `ADDRESSED_ID_MISSING`, `OUTPUT_EXISTS`, `EXPORTER_UNAVAILABLE`,
 `PNG_DIMENSION_MISMATCH`, `PDF_SIGNATURE_INVALID`, `EXPORT_STATUS_CONFLICT`,
-`EXPORT_PREVIEW_PATH_MISMATCH`, `RESERVED_ID_COLLISION`, `UNEXPECTED_TOOL_FAILURE`,
-`CONTRACT_FIELDS_MISSING`. The JSON audits are the
+`EXPORT_PREVIEW_PATH_MISMATCH`, `EXPORT_SOURCE_SVG_STALE`, `SVG_PROVENANCE_INCOMPLETE`,
+`CHANGE_OUTPUT_NOT_DELIVERED`, `RESULT_SOURCE_HASH_MISMATCH`,
+`RESULT_SOURCE_LOCATORS_REQUIRED`, `RESERVED_ID_COLLISION`, `UNEXPECTED_TOOL_FAILURE`,
+`CONTRACT_FIELDS_MISSING`. Export checks `png_nonblank_pixels` and
+`pdf_native_text_layer` also reject blank raster output or zero extractable-label
+coverage. The JSON audits are the
 durable record; console text is only a summary, and very early CLI errors can occur
 before an audit exists.
 
@@ -480,7 +588,15 @@ before an audit exists.
 - Waypoints are absolute user units and are not auto-optimized; an edit that changes
   text length does not re-flow geometry.
 - PNG DPI metadata does not add information, RGB is not CMYK, and no EPS/TIFF or
-  journal prepress profile is produced or certified.
+  journal prepress profile is produced or certified. Pixel ink coverage is sampled
+  non-background evidence, not an aesthetic score; PDF text comparison can be
+  affected by line breaking, CID/ToUnicode mappings, and font substitution.
+- Bar encodings are deliberately limited to a shared-unit linear horizontal axis.
+  They do not provide log scales, uncertainty intervals, distributions, regression,
+  or derived statistics. Addressed text edits do not reflow cards, bars, or axes.
+- Byte reproduction applies to SVG from the identical spec/schema/tool, not to PNG
+  or PDF bytes across exporters/platforms. Addressed edits intentionally preserve
+  original embedded metadata; the passed edit plan+audit is their version layer.
 - A `passed` export audit is a technical file/format result only. Scientific
   correctness, completeness, and visual quality remain with the agent/reviewer, and
   no benchmark score is ever self-awarded.
@@ -494,6 +610,9 @@ before an audit exists.
       missing, conflicting, and unreadable evidence.
 - [ ] Confirm scope was not broadened, and that observed results cannot be mistaken
       for proposed mechanisms/interpretations (badges, dashes, and legend agree).
+- [ ] Confirm every conclusion card has an appropriate `supports`/`qualifies`/`limits`
+      evidence trace, and every bar's exact value, shared unit, axis, and value→length
+      audit mapping agree with the source; no clamped or converted number is present.
 - [ ] Confirm arrowheads/bars sit at the intended target, associations have no
       marker, no unsupported causal arrow or decorative entity was added, and the
       visual key matches the figure exactly.
@@ -502,8 +621,9 @@ before an audit exists.
 - [ ] Open the real PNG at final size and at single-column/thumbnail scale; inspect
       clipping, wrapping, overlap, arrow clearance/crossings, contrast, units,
       legend, scale label, and font substitution.
-- [ ] Inspect the real PDF page size/count/fonts and confirm the SVG still has
-      editable text, stable IDs, semantic groups, and layers.
+- [ ] Inspect the real PDF page size/count/fonts/text layer and confirm the SVG still
+      has editable text, stable IDs, semantic groups, and layers; run `verify` for an
+      unedited render and retain its reproduction audit.
 - [ ] After editing, recompute hashes, inspect every before/after, verify
       unaddressed content is unchanged, and re-export so previews match the final
       SVG rather than an older version.
@@ -513,8 +633,9 @@ before an audit exists.
 
 ## 13. Maintenance and extension rules
 
-- Keep the package at or below eight UTF-8 text files, with no symlinks, binaries,
-  caches, generated previews, official answers, or test outputs.
+- Keep the current package at nine UTF-8 text files (and never above the official
+  50-file/500KB-per-file/2MB-total limits), with no symlinks, binaries, caches,
+  generated previews, official answers, or test outputs.
 - Core scripts stay standard-library only and network-free; optional exporters are
   runtime capabilities, never bundled dependencies. Resolve resources via `__file__`.
 - On a breaking model change, increment `schema_version` and update the schema,
@@ -526,10 +647,12 @@ before an audit exists.
 - Keep edits byte-preserving. If a future operation cannot prove the original is
   reconstructible by reversing addressed spans, implement it as a reviewed rebuild.
 - After every change: compile all scripts with `py_compile` directed to a cache
-  outside the package; render the synthetic fixture twice and compare SVG hashes;
-  exercise a bad quote, unknown endpoint, missing unit, wrong source hash, narrative
-  reorder, edit before-mismatch, invalid SVG, and aspect-ratio mismatch; test both
-  reading directions and the scale-bar path; and inspect the real previews.
+  outside the package; render the synthetic fixture twice and run `verify`; inspect
+  the stable-ID inventory; exercise a bad quote, unknown endpoint, missing unit,
+  wrong source hash, narrative reorder, edit before/line mismatch, no-op edit,
+  invalid SVG, aspect-ratio mismatch, reversed conclusion trace, mixed-unit and
+  out-of-axis bars, and a decoded-blank PNG; test both reading directions and the
+  scale-bar path; and inspect the real previews.
 - Run all tests in a temporary directory outside the submission and remove
   `__pycache__`, `.pyc`, temporary SVGs, audits, and generated examples from the
   package. Report which success/failure paths actually ran and which could not run

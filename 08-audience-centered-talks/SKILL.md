@@ -1,7 +1,7 @@
 ---
 name: audience-centered-talks
 description: >-
-  Organize supplied research material into fixed-goal, fixed-audience, fixed-time, exact-slide-count academic talks for group meetings, proposals, defenses, or reviews. Build one-source-supported-claim-per-slide narratives with visible evidence strength and exact locators, non-duplicative timed speaker notes, source-bound anticipated Q&A and backup pointers, template-preserving editable PPTX creation or adaptation, structural audits, and real PDF/page-PNG previews. Use for audience-centered talk planning or evidence-bound deck adaptation, not literature reviews, manuscript writing, new scientific figure design, unsupported claims, or fabricated render/review state.
+  Organize supplied research material into fixed-goal, fixed-audience, fixed-time, exact-slide-count academic talks for group meetings, proposals, defenses, or reviews. Build one-source-supported-claim-per-slide narratives with visible evidence strength and exact locators, non-duplicative timed speaker notes, source-bound anticipated Q&A and backup pointers, template-preserving editable PPTX creation or adaptation, structural audits, and real PDF/page-PNG previews gated by a per-page review record. Use for audience-centered talk planning or evidence-bound deck adaptation, not literature reviews, manuscript writing, new scientific figure design, unsupported claims, or fabricated render/review state.
 ---
 
 # Audience-centered talks
@@ -29,7 +29,7 @@ Read `USAGE.md` before acting. At runtime read `/input/case.json`, `/input/task.
    - defense: contribution, controls, results, innovation only when supported, and boundaries;
    - review: conclusion, strength/consistency of evidence, alternative explanations, and limitations.
 
-   Give every modified slide exactly one page-level `claim`, an `audience_purpose`, a stage, a positive integer `time_seconds`, direct evidence, and a transition. Sum modified-slide seconds plus `reserved_qa_seconds` to the exact slot. Keep stages in question → gap → method → progress/result → innovation → limitation → conclusion order as applicable; put source-bound `other` backup material last. Fixed slide count includes retained and appended slides.
+   Give every modified slide exactly one page-level `claim`, an `audience_purpose`, a stage, a positive integer `time_seconds`, direct evidence, and a transition. The claim becomes the native title: outside the `title` stage it must be a specific source-bounded assertion, never a bare paper-section label such as `Methods` or `Results` (the validator raises `E_ACTION_TITLE`). Sum modified-slide seconds plus `reserved_qa_seconds` to the exact slot. Keep stages in question → gap → method → progress/result → innovation → limitation → conclusion order as applicable; put source-bound `other` backup material last. Fixed slide count includes retained and appended slides.
 
 4. **Bind all displayed content and Q&A to exact evidence.** Every claim, bullet, source image, figure/table/formula/citation, and anticipated answer needs a contiguous source quote, source ID/hash, exact locator, and epistemic strength. PDF locators require a 1-based `pdf_page`; UTF-8 text locators require `lines`. Include section plus paragraph/panel/figure/table/equation/data-cell/citation identifiers as applicable. Give each evidence object a concise `short_citation`; the builder places it with the claim strength in a visible native-text evidence band. Keep at least one limitation stage visible. Never upgrade “suggested” to “demonstrated,” change units/conditions, or use related-work evidence as the study's result.
 
@@ -50,7 +50,7 @@ Read `USAGE.md` before acting. At runtime read `/input/case.json`, `/input/task.
      --verify-quotes --strict
    ```
 
-   Select real layout names and title/body placeholders. Respect slide dimensions, master/layout/theme, footer/date/slide-number fields, and placeholder geometry. Source visuals must be real supplied images with path/hash, figure/table/data-cell evidence, alt text, caption, and explicit inch bounds. Only contain-fit source rasters are accepted; no generated charts, decorative substitutes, or unsupported redraws.
+   Select real layouts from **every** master in the baseline. `layout` accepts an exact case-sensitive layout name or an exact package partname (for example `ppt/slideLayouts/slideLayout7.xml`, reported by `inspect`). If a name occurs on several masters, the validator warns (`W_LAYOUT_AMBIGUOUS`) and the builder refuses the ambiguous name; use the partname. Respect slide dimensions, master/layout/theme, footer/date/slide-number fields, and placeholder geometry. Source visuals must be real supplied images with path/hash, figure/table/data-cell evidence, alt text, caption, and explicit inch bounds. Only contain-fit source rasters are accepted; no generated charts, decorative substitutes, or unsupported redraws.
 
 6. **Build a new editable version and both maps.** For `mode=create`, supply `template_path`; template sample slides are removed while master/layout/theme parts remain. For `mode=adapt`, supply `starting_deck_path`, original-slide target numbers, and an original copy:
 
@@ -82,19 +82,21 @@ Read `USAGE.md` before acting. At runtime read `/input/case.json`, `/input/task.
 
    Open every `slide-*.png`; compare the final PPTX, plan, Q&A map, and original sources. Review narrative fit, one-claim focus, order/transitions, evidence strength, limitations, values/units/conditions, figure/table/equation/citation identity, notes, fonts/glyphs, footers, clipping/overlap, and source-image aspect ratio. Technical checks never certify science or talk quality. Rerender a new version after every correction.
 
-8. **Finalize honestly.** Only after actual full-slide and source review may `--reviewed` be supplied:
+   Record what you actually saw in `/app/output/page-review-v1.json`: one ordered entry per final slide with `slide`, `status` (`pass`/`fail`/`unknown`), page-specific `observations`, and exactly the checks `audience_time`, `claims_sources`, `notes`, `layout_text`, `images_fonts`, `export_consistency` (each `pass`/`fail`/`unknown`/`not_applicable`). `audience_time` confirms the page still serves the fixed audience and fits its planned seconds; `claims_sources` confirms the rendered claim/citation/figure identity against the original source. A `pass` status is invalid while any check is unresolved. Do not copy a template review or mark pages you did not open.
+
+8. **Finalize honestly.** Only after actual full-slide and source review may `--reviewed` be supplied, and `complete` additionally requires `--page-review` with the real per-page record:
 
    ```bash
    python3 /skills/weekly-skill/scripts/talk_pipeline.py finalize-result \
      --case /input/case.json --result /app/output/result.json \
      --run /app/output/build-v1.json --run /app/output/render-v1.json \
-     --status complete --reviewed \
+     --status complete --reviewed --page-review /app/output/page-review-v1.json \
      --review-note "Identify the actual final pages and source-to-claim/Q&A review performed"
    python3 /skills/weekly-skill/scripts/talk_pipeline.py check-result \
      --case /input/case.json --result /app/output/result.json \
      --output-root /app/output --report /app/output/result-check.json
    ```
 
-   `complete` requires matching final build/render PPTX hashes, verified quotes, no structural errors, actual PPTX/evidence map/Q&A map/audit/PDF/all page PNGs, resolved original contract fields, and genuine review attestation. Otherwise use `--status partial` (or `failed` if no usable result) with separate `missing_source`, `ambiguous_claim`, `tool_failure`, `render_failure`, layout/font, or contract uncertainties. Preserve successful artifacts after later failures. Never invent sources, references, timing, software state, review outcomes, or scores.
+   `complete` requires matching final build/render PPTX hashes, verified quotes, no structural errors, actual PPTX/evidence map/Q&A map/audit/PDF/all page PNGs, resolved original contract fields, genuine review attestation, and a valid all-`pass` per-page review record (a bare `--reviewed` attestation is capped to `partial`). Otherwise use `--status partial` (or `failed` if no usable result) with separate `missing_source`, `ambiguous_claim`, `tool_failure`, `render_failure`, layout/font, or contract uncertainties. Preserve successful artifacts after later failures. Never invent sources, references, timing, software state, review outcomes, or scores.
 
 `USAGE.md` contains the complete invocation, schema, methods, dependencies and tested versions, fonts/template/export settings, limitations, failure handling, self-check, maintenance, and a clearly synthetic non-official example.

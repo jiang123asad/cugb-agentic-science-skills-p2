@@ -30,7 +30,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import xml.etree.ElementTree as ET
 import zlib
 
-TOOL_VERSION = "1.1-apparatus"
+TOOL_VERSION = "1.2-apparatus"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 FONT_NAME_RE = re.compile(r"\s+(yes|no)\s+(yes|no)\s+(yes|no)\s+\d+\s+\d+\s*$", re.IGNORECASE)
 
@@ -111,6 +111,43 @@ def detect_tools(timeout: int) -> Dict[str, Any]:
             record["version_output"] = (probe.get("stdout") or probe.get("stderr") or probe.get("error") or "").strip()
         tools[name] = record
     return tools
+
+
+def audit_svg_against_model(svg_path: Path, model_path: Path) -> Dict[str, Any]:
+    """Bind an export to its source-bound model before any conversion happens.
+
+    inspect_svg proves that an SVG is parseable and editable, not that it still
+    matches the reviewed apparatus/route model. Reuse apparatus_tool's independent
+    SVG/model audit (standard library only) so stale bytes, reversed arrows,
+    detached ports or drifted exact labels block export instead of being baked
+    into PNG/PDF deliverables.
+    """
+    module_path = Path(__file__).resolve().parent / "apparatus_tool.py"
+    spec = importlib.util.spec_from_file_location("apparatus_tool_for_export", module_path)
+    if spec is None or spec.loader is None:
+        raise ExportError("MODEL_AUDIT_UNAVAILABLE", "Cannot load the bundled model/SVG auditor: " + str(module_path))
+    module = importlib.util.module_from_spec(spec)
+    previous_bytecode_setting = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True  # never leave __pycache__ inside the installed Skill
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous_bytecode_setting
+    try:
+        model = module.read_json(model_path)
+    except Exception as exc:
+        raise ExportError("MODEL_AUDIT_INPUT_INVALID", "Cannot read --model as validated JSON: " + str(exc), "specification", 2)
+    if not isinstance(model, dict):
+        raise ExportError("MODEL_AUDIT_INPUT_INVALID", "--model must contain a JSON object: " + str(model_path), "specification", 2)
+    try:
+        errors, warnings, facts = module.audit_svg_payload(model, svg_path.read_bytes())
+    except (KeyError, TypeError, StopIteration) as exc:
+        raise ExportError("MODEL_AUDIT_INPUT_INVALID",
+                          "--model is not a complete apparatus-route model; run apparatus_tool.py validate first: " + str(exc),
+                          "specification", 2)
+    return {"model": str(model_path), "status": "failed" if errors else ("passed_with_warnings" if warnings else "passed"),
+            "errors": errors, "warnings": warnings, "facts": facts,
+            "scope": "SVG/model fidelity gate only; run apparatus_tool.py validate and audit-svg for full source/evidence checks"}
 
 
 def length_px(value: Optional[str]) -> float:
@@ -719,6 +756,22 @@ def export_command(args: argparse.Namespace) -> int:
             raise ExportError("PHYSICAL_REQUIREMENT_INVALID", "Physical dimensions and minimum font/line thresholds must be positive.", "specification", 2)
         svg = inspect_svg(svg_path, args.width_mm, args.height_mm)
         audit["svg_inspection"] = svg
+        if args.model:
+            model_audit = audit_svg_against_model(svg_path, Path(args.model).resolve())
+            audit["svg_model_audit"] = model_audit
+            add_check(audit, "svg_model_fidelity", "passed" if not model_audit["errors"] else "failed",
+                      {"status": model_audit["status"], "error_count": len(model_audit["errors"]),
+                       "warning_count": len(model_audit["warnings"]), "errors": model_audit["errors"]},
+                      "delivered SVG must still match the reviewed source-bound model before export",
+                      "command line --model",
+                      "Warnings are recorded in svg_model_audit; fidelity errors stop conversion so stale/drifted geometry is not exported.")
+            if model_audit["errors"]:
+                for error in model_audit["errors"]:
+                    audit["errors"].append({"code": error["code"], "kind": "source_fidelity",
+                                            "message": error.get("path", "") + ": " + error["message"]})
+                audit["status"] = "failed"
+                return finish(4)
+            atomic_write(audit_path, json_bytes(audit))
         if args.width_mm is not None:
             source_ratio = svg["width_px"] / svg["height_px"]
             requested_ratio = args.width_mm / args.height_mm
@@ -947,6 +1000,7 @@ def export_command(args: argparse.Namespace) -> int:
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--svg", required=True, help="Actual native editable SVG")
+    parser.add_argument("--model", help="Optional source-bound model JSON; audit SVG/model fidelity before exporting and block drifted exports")
     parser.add_argument("--output-dir", required=True, help="Directory for real PNG and PDF previews")
     parser.add_argument("--basename", required=True, help="Output file stem, without extension")
     parser.add_argument("--audit", required=True, help="Export/technical audit JSON path")

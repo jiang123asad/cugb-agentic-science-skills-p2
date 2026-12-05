@@ -4,7 +4,7 @@
 
 This package implements a reusable, offline chain for the final workorder **`apparatus_and_technical_route`**:
 
-`actual material -> evidence-bound model -> explicit-port topology -> deterministic native SVG -> stable-ID versioned edits -> real PNG/PDF and independent PDF preview -> technical audit + agent scientific/visual review`.
+`actual material -> evidence-bound model -> explicit-port topology -> deterministic native SVG -> independent SVG/model fidelity audit -> stable-ID versioned edits -> model-gated real PNG/PDF and independent PDF preview -> technical audit + agent scientific/visual review`.
 
 ### Trigger when the task asks for
 
@@ -183,7 +183,7 @@ Port and connection flow types must agree unless one is explicitly `other`/`unsp
 
 `connector` distinguishes tube/pipe/hose/wire/cable/signal/duct/channel/route/other/unspecified. Connector and flow are separate: a material connection is not assumed to be a particular tube type when the material does not say so.
 
-`role` is main, branch, feedback, recycle, waste, termination, or other. Branch, feedback, recycle, waste, and termination require `role_evidence` (the renderer also checks branch evidence). Every cycle in the directed `from_to` graph must include a sourced feedback/recycle edge. A sourced bidirectional connector is not expanded into two opposing sequence edges. The tool does not calculate transitive closure or silently add a junction, return tube, or branch.
+`role` is main, branch, feedback, recycle, waste, termination, or other. Branch, feedback, recycle, waste, and termination require `role_evidence` (the renderer also checks branch evidence). Every cycle in the directed `from_to` graph must include a sourced feedback/recycle edge. The validator enforces this by removing sourced feedback/recycle edges and finding any remaining directed cycle with an iterative Tarjan strongly-connected-component pass (`UNSOURCED_CYCLE_ROLE`). A second unsourced loop therefore fails even when it shares a component with a valid recycle, and long apparatus trains do not hit Python recursion limits. A sourced bidirectional connector is not expanded into two opposing sequence edges. The tool does not calculate transitive closure or silently add a junction, return tube, or branch.
 
 ### 4.5 Panels, stages, containment, and conditions
 
@@ -201,11 +201,12 @@ A real run should retain, as applicable:
 | `apparatus-route.source.json` | Final deterministic, editable input model with version ledger |
 | `apparatus-route.svg` | Native layered SVG, editable text, stable IDs, port markers, stage/container groups, provenance attributes |
 | `provenance.json` / validation audit | Schema/model/source/SVG hashes, element ledger, counts, issues, warnings, mapping records; scientific certification false |
+| `svg-audit.json` | Independent delivered-SVG versus model fidelity report: layers, labels, geometry, ports, routes, arrows, legend, provenance and regeneration comparison |
 | `edit-record.json` | Original/current hashes, exact operations, stable-ID invariant, revision, validation state |
 | `apparatus-route.png` | Real SVG-derived raster with checked pixels, CRC/IEND, RGB mode and pHYs DPI |
 | `apparatus-route.pdf` | Real vector PDF with page-size/font/color inspections |
 | `apparatus-route.pdf_preview.png` | Independent raster rendering of the delivered PDF, when a PDF renderer exists |
-| `export-audit.json` | Detected tools, actual commands/API methods, requirements, observed checks, errors and honest status |
+| `export-audit.json` | Detected tools, actual commands/API methods, optional `svg_model_audit` gate, requirements, observed checks, errors and honest status |
 | `result.json` | Original case ID and all contract fields, actual artifacts/status/sources/uncertainty/changes |
 
 ## 5. Full command reference
@@ -234,7 +235,29 @@ cp /app/work/apparatus-route.json /app/output/apparatus-route.source.json
 
 Rendering is deterministic for identical model/schema/tool versions. Labels are wrapped without deleting text; full text is in `data-full-label`. Approximate text metrics and geometry checks are preflight only. Inspect the actual raster for fonts, glyph coverage, clipping, crossing, and alignment.
 
-### 5.3 Source-preserving JSON model edit
+### 5.3 Independent SVG/model audit (`audit-svg`)
+
+A valid model and a successful render do not prove that the **delivered SVG bytes** still express that model: a stale render, an unrecorded hand edit, or a later file replacement can silently detach the figure from its evidence. Run this audit after every render and every SVG edit, and before export:
+
+```sh
+python3 /skills/weekly-skill/scripts/apparatus_tool.py audit-svg \
+  --model /app/work/apparatus-route.json --svg /app/output/apparatus-route.svg \
+  --source-root /input --verify-quotes --report /app/output/svg-audit.json
+```
+
+The command revalidates the model (including quotes when requested) and independently checks the actual SVG:
+
+- required named layers and per-element editable groups, including rejection of stale groups absent from the current model;
+- exact visible labels and `data-full-label` text for components, panels, stages (including order), containers, ports, conditions, step badges and every generated legend entry;
+- component/panel/stage/container/condition bounds and port-circle/`data-x`/`data-y` coordinates against model geometry;
+- each connection polyline against the declared from-port, all waypoints and to-port, plus flow/direction colour and dash mappings;
+- arrowhead presence, absence and tip position for `from_to`, `bidirectional`, `undirected` and `unknown`, distinguishing reversed arrows from detached arrows;
+- duplicate IDs, scripts/`foreignObject`, external `href`/`url()` references, absent editable text, and SVG-declared model hash, case ID and schema version;
+- a fresh deterministic re-render for byte comparison. A difference is the warning `SVG_DIFFERS_FROM_REGENERATED`, not an automatic error, because a reviewed `svg-edit` legitimately changes bytes; structural/scientific drift is always an error.
+
+Exit 0 means no errors (warnings allowed unless `--strict`); exit 2 reports model or SVG/model fidelity errors. Only the absolute `M`/`L`/`Z` path syntax emitted by this Skill is endpoint-audited; curves, arcs and relative commands produce `CONNECTION_PATH_UNSUPPORTED` and require manual geometric review rather than guessed endpoints. The audit is technical fidelity checking, not scientific certification or a substitute for opening the rendered figure.
+
+### 5.4 Source-preserving JSON model edit
 
 An edit document has this shape:
 
@@ -284,7 +307,7 @@ python3 /skills/weekly-skill/scripts/apparatus_tool.py edit \
 
 The input is never overwritten. Wrong hashes/before-state, unknown IDs, unsupported operations, missing replacement evidence, or invalid resulting topology fail without accepting the edit. Scientific stable IDs are compared before/after. Structural insertion/deletion requires a reviewed rebuild into a new model version.
 
-### 5.4 Existing stable-ID SVG edit
+### 5.5 Existing stable-ID SVG edit
 
 ```sh
 python3 /skills/weekly-skill/scripts/apparatus_tool.py svg-edit \
@@ -299,16 +322,19 @@ The operation document's `source_sha256` is the actual source SVG **byte hash**,
 
 The source, output, original copy and record paths must be distinct. The original byte copy and source hashes are verified; ordered stable IDs must be unchanged. XML serialization of the edited SVG may differ in formatting, so the audit does **not** claim unaddressed-byte identity. Re-render and inspect the edited output.
 
-### 5.5 Export and technical checks
+### 5.6 Export and technical checks
 
 ```sh
 python3 /skills/weekly-skill/scripts/export_check.py \
   --svg /app/output/apparatus-route.svg \
+  --model /app/work/apparatus-route.json \
   --output-dir /app/output --basename apparatus-route \
   --audit /app/output/export-audit.json \
   --dpi 300 --preview-dpi 160 --require-color RGB \
   --min-font-size-pt 7 --min-line-width-mm 0.15
 ```
+
+`--model` runs the independent SVG/model fidelity audit (section 5.3) **before any conversion** and records it as `svg_model_audit` plus the `svg_model_fidelity` check. Fidelity errors stop the run with exit 4 and create no new PNG/PDF, so a reversed arrow, detached port, drifted label, stale model hash or undeclared group cannot be silently baked into deliverables; warnings remain visible in the audit. Without `--model`, structural/export checks still run, but the weaker provenance must be disclosed. `MODEL_AUDIT_INPUT_INVALID`/`MODEL_AUDIT_UNAVAILABLE` report gate setup failures honestly.
 
 Only supply the last two thresholds and physical dimensions when they come from the actual task/template:
 
@@ -323,6 +349,7 @@ Exporter selection is honest and ordered: detected CairoSVG, then Inkscape, then
 Checks include:
 
 - native SVG parse/viewBox, unique IDs, editable text, external-reference rejection, requested font/size/stroke observations;
+- optional `svg_model_fidelity` gate from `--model`: delivered SVG must still match the reviewed source-bound model before conversion;
 - actual PNG signature/chunks/CRC/IEND, pixel dimensions, color type and pHYs; truthful DPI metadata is written only after raster dimensions match (no added-information claim);
 - actual PDF signature/EOF, MediaBox/page geometry, pdfinfo cross-check when present, best-effort decoded RGB/CMYK/gray and line operators with disclosed coverage;
 - actual PDF font resources and embedding with pdffonts or PyMuPDF font-program extraction; requested vs actual family correspondence, including subset/style normalization and mismatch reporting;
@@ -332,21 +359,24 @@ Checks include:
 
 RGB is not silently converted to CMYK. PNG has no standard CMYK mode. This exporter does not create or certify CMYK, EPS, TIFF, or journal-specific prepress profiles; use a real supplied workflow and independent verification for those requirements.
 
-### 5.6 Check final result contract
+### 5.7 Check final result contract
 
 ```sh
 python3 /skills/weekly-skill/scripts/apparatus_tool.py check-result \
   --case /input/case.json --result /app/output/result.json \
-  --output-root /app/output --report /app/output/result-check.json
+  --output-root /app/output --report /app/output/result-check.json \
+  --require apparatus-route.svg --require apparatus-route.source.json
 ```
 
-This checks case ID, every original top-level contract field, declared null placeholders, status/sources/uncertainty/changes, complete-state open uncertainties, and declared artifact existence. It does not validate a case-specific nested response schema or scientific fidelity; the agent must do both.
+This checks case ID, every original top-level contract field, declared null placeholders, status/sources/uncertainty/changes, complete-state open uncertainties, and declared artifact existence. Repeat `--require` for each artifact the actual task requests; required paths must be relative and stay inside `--output-root` (absolute paths, `..` and escapes are rejected), and missing/empty files fail.
+
+When a contract descriptor uses JSON Schema keywords, field **values** are also validated with the tool's local schema subset: types, nested `properties`/`required`, `enum`/`const`, numeric minima/maxima, string length/pattern, array items/size/uniqueness, `additionalProperties: false`, local `$ref`, and the documented combinators. Violations are reported as `CONTRACT_SCHEMA_*` with the exact result path. Unsupported validation keywords produce `CONTRACT_SCHEMA_UNSUPPORTED` (exit 2) instead of being silently ignored. Legacy descriptive field maps/lists keep their presence-only behavior unless a descriptor actually uses schema keywords, and root-level `additionalProperties` is not applied to the Skill's own run-record keys (`status`, `sources`, `artifacts`, and similar). This still does not prove case-specific scientific fidelity; the agent must judge that separately.
 
 ## 6. Dependencies, fonts, portability, and limitations
 
 ### Required
 
-- Python 3.9+ (for `ElementTree.indent`) and only its standard library for validation/model editing/SVG rendering/result checks.
+- Python 3.9+ (for `ElementTree.indent`) and only its standard library for validation/model editing/SVG rendering/SVG-model audit/result checks. `export_check.py --model` loads the sibling `apparatus_tool.py` from its own installation directory; no third-party module is imported for that gate.
 - Actual local source material and native/PDF tools appropriate to the supplied formats. The standard-library tool does not extract PDF text or interpret source images.
 
 ### Optional, honestly detected
@@ -367,6 +397,7 @@ No fonts are bundled. Choose an actually provided family that covers every requi
 - Schema validation cannot determine whether a named valve/pump/sensor/reactor is truly supported, whether an endpoint is scientifically correct, or whether a condition belongs to a step. Native/LLM source judgement is mandatory.
 - The tool checks representation consistency, not experimental soundness, safety, completeness beyond supplied evidence, or benchmark quality.
 - PDF color/line operator inspection is best effort; native SVG final-size checks and actual preview inspection remain necessary.
+- `audit-svg` endpoint/route checks cover the absolute `M`/`L`/`Z` polylines emitted by this Skill; other path syntax is warned about, not geometrically certified. A byte difference from a fresh render is only a warning so reviewed `svg-edit` output remains usable, which means structural drift checks and agent review are the binding gates. Contract value checking implements the documented local schema subset only and does not apply root `additionalProperties` to the Skill's own run-record keys.
 - Very large figures may exceed runtime/memory or become unreadable; split into sourced panels without dropping required content.
 
 ## 7. Clearly synthetic, non-official example
@@ -390,6 +421,12 @@ python3 /skills/weekly-skill/scripts/apparatus_tool.py render \
   --output /app/work/synthetic-demo/synthetic.svg \
   --audit /app/work/synthetic-demo/provenance.json
 
+python3 /skills/weekly-skill/scripts/apparatus_tool.py audit-svg \
+  --model /skills/weekly-skill/examples/synthetic.json \
+  --svg /app/work/synthetic-demo/synthetic.svg \
+  --source-root /skills/weekly-skill/examples --verify-quotes \
+  --report /app/work/synthetic-demo/svg-audit.json
+
 python3 /skills/weekly-skill/scripts/apparatus_tool.py edit \
   --model /skills/weekly-skill/examples/synthetic.json \
   --operations /skills/weekly-skill/examples/synthetic-edits.json \
@@ -399,6 +436,7 @@ python3 /skills/weekly-skill/scripts/apparatus_tool.py edit \
 
 python3 /skills/weekly-skill/scripts/export_check.py \
   --svg /app/work/synthetic-demo/synthetic.svg \
+  --model /skills/weekly-skill/examples/synthetic.json \
   --output-dir /app/work/synthetic-demo --basename synthetic \
   --audit /app/work/synthetic-demo/export-audit.json \
   --dpi 300 --preview-dpi 160 --require-color RGB
@@ -406,7 +444,7 @@ python3 /skills/weekly-skill/scripts/export_check.py \
 
 The bundled edit is layout-only: it changes `route.condition` waypoints from x=890 to x=885 with exact before-state and appends a synthetic revision. On a machine with an exporter, the last command creates real PNG/PDF and an independent PDF preview; otherwise it records exporter unavailability and creates no fake preview. Font substitution or unavailable font inspection can correctly produce `failed`/`partial`; inspect the audit rather than claiming success.
 
-A meaningful failure test can be made outside the submission by changing `connections[0].to.port` to `not-present` in a temporary copy. Validation must exit 2 with `UNKNOWN_CONNECTION_ENDPOINT`, identifying the expected explicit port instead of auto-connecting it. Setting a direction to `unknown` without its required uncertainty/open ambiguity issue must likewise fail rather than silently selecting an arrow.
+A meaningful failure test can be made outside the submission by changing `connections[0].to.port` to `not-present` in a temporary copy. Validation must exit 2 with `UNKNOWN_CONNECTION_ENDPOINT`, identifying the expected explicit port instead of auto-connecting it. Setting a direction to `unknown` without its required uncertainty/open ambiguity issue must likewise fail rather than silently selecting an arrow. Further useful synthetic mutations: change the recycle connection's role to `main` (expects `UNSOURCED_CYCLE_ROLE`), add a second unsourced return edge while keeping the valid recycle (same code, proving the SCC check is not satisfied by one sourced loop), reverse one arrowhead's tip to its from-port (`CONNECTION_ARROW_REVERSED`), move a port circle (`PORT_ENDPOINT_DRIFT`), alter one visible label tspan (`VISIBLE_LABEL_DRIFT`), rename a layer (`SVG_LAYER_MISSING`), add an undeclared `component-*` group (`SVG_UNDECLARED_ELEMENT_GROUP`), or run `export_check.py --model` against any of those drifted SVGs (exit 4, `svg_model_fidelity` failed, no new PNG/PDF).
 
 ## 8. Failure handling and exit codes
 
@@ -414,20 +452,22 @@ A meaningful failure test can be made outside the submission by changing `connec
 
 | Exit | Meaning and action |
 |---:|---|
-| 0 | Requested validation/render/edit/result check passed, possibly with recorded warnings unless `--strict`; science still requires review. |
-| 2 | Schema/evidence/source/topology/geometry/before-state/edit/CLI specification problem. Read the exact code/path, correct the model or record missing/ambiguous material. |
+| 0 | Requested validation/render/edit/SVG-model audit/result check passed, possibly with recorded warnings unless `--strict`; science still requires review. |
+| 2 | Schema/evidence/source/topology/geometry/before-state/edit/CLI specification problem, an `audit-svg` fidelity error, or an unsupported contract schema keyword. Read the exact code/path, correct the model/SVG or record missing/ambiguous material. |
 | 3 | I/O, schema resource, XML, invariant, or unexpected tool failure. Preserve earlier artifacts and record actual exception/tool state. |
-| 4 | `check-result` found missing case/contract/run fields, invalid complete status, or missing declared artifacts. |
+| 4 | `check-result` found missing case/contract/run fields, contract value violations, invalid complete status, or missing/empty declared or `--require`d artifacts. |
 
 Actionable codes include `SOURCE_MISSING`, `SOURCE_HASH_MISMATCH`, `SOURCE_QUOTE_MISMATCH`, `EXACT_LABEL_NOT_IN_QUOTE`, `DUPLICATE_ID`, `UNKNOWN_CONNECTION_ENDPOINT`, `PORT_FLOW_MISMATCH`, `UNRECORDED_UNKNOWN_DIRECTION`, `UNRECORDED_MISSING_CONNECTOR`, `STEP_ORDER_CONTRADICTION`, `UNSOURCED_CYCLE_ROLE`, `CONTAINER_CONTAINMENT_GEOMETRY`, `CONDITION_PANEL_MISMATCH`, `COMPONENT_TEXT_OVERFLOW`, `CONNECTION_CROSSING` (warning), `SOURCE_VERSION_MISMATCH`, `BEFORE_MISMATCH`, and `ADDRESSED_ID_MISSING`.
+
+`audit-svg` adds `SVG_MODEL_HASH_MISMATCH`, `SVG_CASE_ID_MISMATCH`, `SVG_LAYER_MISSING`, `SVG_ELEMENT_GROUP_MISSING`, `SVG_UNDECLARED_ELEMENT_GROUP`, `SVG_UNSAFE`, `EXTERNAL_REFERENCE_PROHIBITED`, `EDITABLE_TEXT_ABSENT`, `*_GEOMETRY_DRIFT`, `LABEL_NOT_EXACT`, `VISIBLE_LABEL_DRIFT`, `COMPONENT_KIND_DRIFT`, `PORT_ENDPOINT_DRIFT`, `CONNECTION_ROUTE_DRIFT`, `CONNECTION_ATTRIBUTE_DRIFT`, `CONNECTION_ENCODING_DRIFT`, `CONNECTION_ARROW_MISSING`, `CONNECTION_ARROW_REVERSED`, `CONNECTION_ARROW_UNEXPECTED`, `CONNECTION_ARROW_ENDPOINT_DRIFT`, `CONDITION_TARGET_DRIFT`, `LEGEND_ENTRY_MISSING`/`LEGEND_ENTRY_MISMATCH`/`LEGEND_ENTRY_UNEXPECTED`, and `CONNECTION_PATH_UNSUPPORTED`/`SVG_DIFFERS_FROM_REGENERATED`/`SVG_PROVENANCE_ABSENT` (warnings). `check-result` adds `CONTRACT_SCHEMA_*`, `CONTRACT_SCHEMA_UNSUPPORTED`, `REQUIRED_ARTIFACT_PATH_INVALID`, `REQUIRED_ARTIFACT_MISSING`, and `REQUIRED_ARTIFACT_EMPTY`.
 
 ### `export_check.py`
 
 | Exit | Meaning |
 |---:|---|
 | 0 | Required checks passed, or an explicit font-only exception leaves honest `partial`. |
-| 2 | Invalid CLI dimensions, aspect ratio, basename, DPI, threshold or timeout. |
-| 4 | Missing exporter, failed/invalid render, missing file, or failed required technical check. Keep actual partial artifacts. |
+| 2 | Invalid CLI dimensions, aspect ratio, basename, DPI, threshold, timeout or `--model` gate input. |
+| 4 | Missing exporter, failed/invalid render, missing file, failed `svg_model_fidelity` gate, or failed required technical check. Keep actual partial artifacts; a blocked fidelity gate creates no new PNG/PDF. |
 | 5 | Real outputs may exist, but required non-font or non-excepted checks remain unverified. |
 
 Missing source material is not an export failure; ambiguity is not a tool crash; a missing exporter is not evidence that a connection is absent. Record them separately. Save audits before/between attempts and never delete successful artifacts because a later operation failed.
@@ -439,6 +479,7 @@ Before finalizing, the agent must:
 - [ ] Re-open actual task/case/material and confirm original `case_id` and every original contract field.
 - [ ] Trace every component, exact label, kind, port, connection, step/order, stage/member, containment/member, condition/value/unit to file + precise locator; distinguish missing, ambiguous, conflicting and unreadable material.
 - [ ] Check each from/to endpoint and arrow against actual assembly/route context; ensure no missing tube/wire/port/condition was silently completed.
+- [ ] Run `audit-svg` on the actual delivered SVG after the final render/edit, resolve every fidelity error, review warnings, and export with `--model` so drifted bytes cannot be converted silently.
 - [ ] Verify material/energy/information/sequence colors and dashes, marker direction, and every generated legend entry against the figure.
 - [ ] Verify stage and step order, explicit branches, feedback/recycle cycles, physical vs logical containment, and combined panel/target assignment.
 - [ ] Open actual SVG-derived PNG and independent PDF preview at final size and zoom. Inspect crossings, routes through components, port alignment/labels, overlap, clipping, wrapping, tiny text, contrast, glyph substitution and panel labels; iterate and re-export.
@@ -456,6 +497,6 @@ If source interpretation or visual inspection is impossible, deliver the valid p
 - On a breaking model change, increment `schema_version`; update schema, internal keyword coverage, renderer/editor, examples and documentation together. Preserve existing stable IDs where possible.
 - Do not add a component kind, flow/direction mapping, marker, or role without schema semantics, native rendering, legend mapping, validation, documentation and success/failure tests.
 - Keep edits hash- and before-state-checked. Do not silently broaden SVG attribute editing into topology/path changes; use a reviewed model rebuild.
-- After every change, compile both scripts to temporary `.pyc` files outside the package; validate/render the synthetic fixture twice and compare SVG hashes; run the edited model; test unknown endpoint, unknown direction, quote mismatch, and edit before-mismatch; test unavailable exporter without fabricating files.
+- After every change, compile both scripts to temporary `.pyc` files outside the package; validate/render the synthetic fixture twice and compare SVG hashes; run `audit-svg` on the clean render and the edited model; test unknown endpoint, unknown direction, unsourced cycle (including a second loop beside a valid recycle), quote mismatch, and edit before-mismatch; mutate the delivered SVG to test reversed arrow, detached port, label drift, missing layer and undeclared group; test `export_check.py --model` both passing on the clean SVG and blocking a drifted SVG without creating PNG/PDF; test nested contract values and `--require`; test unavailable exporter without fabricating files.
 - When exporters exist, check actual PNG CRC/pixels/DPI/color, PDF MediaBox/fonts/color/page size, and independent PDF preview. Inspect actual SVG/PNG/PDF preview visually, including crossings, port alignment and scientific fidelity.
 - Run all tests in a temporary directory outside the submission. Remove `__pycache__`, `.pyc`, audits, normalized export SVGs and generated example outputs from the package. Report exactly which paths ran and which capabilities were unavailable.

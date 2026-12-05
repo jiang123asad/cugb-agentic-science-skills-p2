@@ -24,11 +24,17 @@ from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree as ET
 
-TOOL_VERSION = "1.0.0"
+TOOL_VERSION = "1.1.0"
 RUN_SCHEMA = "audience-centered-talks-run-1.0"
 EMUS_PER_INCH = 914400
 EMUS_PER_POINT = 12700
 STRENGTH = {"speculative": 0, "suggested": 1, "supported": 2, "direct": 3}
+GENERIC_TITLES = {
+    "abstract", "introduction", "background", "method", "methods", "materials and methods",
+    "result", "results", "experiments", "discussion", "conclusion", "conclusions", "summary",
+    "overview", "outline", "literature review", "related work", "analysis",
+}
+PAGE_REVIEW_CHECKS = ("audience_time", "claims_sources", "notes", "layout_text", "images_fonts", "export_consistency")
 STAGES = {"title", "question", "gap", "method", "progress", "result", "innovation", "limitation", "conclusion", "other"}
 STAGE_ORDER = {stage: index for index, stage in enumerate(("title", "question", "gap", "method", "progress", "result", "innovation", "limitation", "conclusion", "other"))}
 TALK_TYPES = {"group_meeting", "proposal", "defense", "review"}
@@ -306,6 +312,31 @@ def final_slide_map(plan: dict[str, Any], original_count: int) -> list[dict[str,
     return mapping
 
 
+def all_slide_layouts(prs: Any) -> list[Any]:
+    """Expose layouts from every actual master, not only the first master."""
+    return [layout for master in prs.slide_masters for layout in master.slide_layouts]
+
+
+def layout_partname(layout: Any) -> str:
+    return str(layout.part.partname).lstrip("/")
+
+
+def layout_matches(layout: Any, requested: str) -> bool:
+    return requested in (layout.name, layout_partname(layout))
+
+
+def select_layout(prs: Any, requested: str) -> Any:
+    """Select an unambiguous real layout by name or exact package partname."""
+    matches = [layout for layout in all_slide_layouts(prs) if layout_matches(layout, requested)]
+    if len(matches) == 1:
+        return matches[0]
+    if len(matches) > 1:
+        choices = ", ".join(layout_partname(layout) for layout in matches)
+        raise SkillError("E_LAYOUT", f"Layout name {requested!r} is ambiguous across masters; use an exact partname: {choices}", "missing_template")
+    available = sorted({value for layout in all_slide_layouts(prs) for value in (layout.name, layout_partname(layout))})
+    raise SkillError("E_LAYOUT", f"Layout {requested!r} is absent from the actual baseline; available names/partnames: {available}", "missing_template")
+
+
 def validate_plan(plan_path: Path, root: Path | None, verify_quotes: bool, strict: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
     plan_path = plan_path.resolve()
     plan = load_json(plan_path)
@@ -407,6 +438,7 @@ def validate_plan(plan_path: Path, root: Path | None, verify_quotes: bool, stric
     baseline_path: Path | None = None
     original_count = 0
     layout_names: set[str] = set()
+    layout_name_counts: dict[str, int] = {}
     slide_width_in = 0.0
     slide_height_in = 0.0
     baseline_key = "template_path" if plan.get("mode") == "create" else "starting_deck_path"
@@ -421,7 +453,9 @@ def validate_plan(plan_path: Path, root: Path | None, verify_quotes: bool, stric
                 api = require_pptx()
                 baseline_prs = api["Presentation"](str(baseline_path))
                 original_count = len(baseline_prs.slides)
-                layout_names = {layout.name for layout in baseline_prs.slide_layouts}
+                baseline_layouts = all_slide_layouts(baseline_prs)
+                layout_names = {value for layout in baseline_layouts for value in (layout.name, layout_partname(layout))}
+                layout_name_counts = {name: sum(1 for layout in baseline_layouts if layout.name == name) for name in {layout.name for layout in baseline_layouts}}
                 slide_width_in = baseline_prs.slide_width / EMUS_PER_INCH
                 slide_height_in = baseline_prs.slide_height / EMUS_PER_INCH
             except SkillError:
@@ -466,7 +500,9 @@ def validate_plan(plan_path: Path, root: Path | None, verify_quotes: bool, stric
         if action in ("create", "append"):
             layout = item.get("layout")
             if layout not in layout_names:
-                issue("E_LAYOUT", f"{slide_id}: layout {layout!r} is absent from the actual baseline; available: {sorted(layout_names)}", "missing_template", slide_id=slide_id)
+                issue("E_LAYOUT", f"{slide_id}: layout {layout!r} is absent from the actual baseline; available names/partnames include: {sorted(layout_names)}", "missing_template", slide_id=slide_id)
+            elif layout_name_counts.get(str(layout), 0) > 1:
+                issue("W_LAYOUT_AMBIGUOUS", f"{slide_id}: layout name {layout!r} occurs on {layout_name_counts[str(layout)]} masters; select it by exact package partname to remove the ambiguity", "missing_template", "warning", slide_id=slide_id)
         if action not in CONTENT_ACTIONS:
             continue
         if not isinstance(item.get("audience_purpose"), str) or len(item.get("audience_purpose", "").strip()) < 10:
@@ -489,6 +525,10 @@ def validate_plan(plan_path: Path, root: Path | None, verify_quotes: bool, stric
             claim = {"text": "", "strength": "direct", "evidence_ids": []}
         if claim.get("strength") not in STRENGTH:
             issue("E_CLAIM_STRENGTH", f"{slide_id}: invalid claim strength", "ambiguous_claim", slide_id=slide_id)
+        if stage != "title":
+            normalized_title = norm(claim.get("text", "")).lower().strip(" :.-")
+            if normalized_title in GENERIC_TITLES or len(normalized_title) < 8:
+                issue("E_ACTION_TITLE", f"{slide_id}: content-slide claim/title must be a specific source-bounded assertion, not a paper-section label or fragment: {claim.get('text')!r}", "ambiguous_claim", slide_id=slide_id)
         evidence_list = item.get("evidence")
         if not isinstance(evidence_list, list) or not evidence_list:
             issue("E_EVIDENCE", f"{slide_id}: at least one source evidence object is required", "missing_source", slide_id=slide_id)
@@ -945,6 +985,7 @@ def inspect_presentation(path: Path) -> dict[str, Any]:
             "layout_count": len(master.slide_layouts),
             "layouts": [{
                 "name": layout.name,
+                "partname": layout_partname(layout),
                 "placeholders": [{
                     "idx": ph.placeholder_format.idx,
                     "type": str(ph.placeholder_format.type),
@@ -1221,6 +1262,7 @@ def populate_slide(slide: Any, item: dict[str, Any], context: dict[str, Any], ex
         "action": item["action"],
         "target_slide": item.get("target_slide"),
         "layout": slide.slide_layout.name,
+        "layout_partname": layout_partname(slide.slide_layout),
         "cloned_footer_placeholders": cloned_footer,
         "replaced_existing_shapes": replace,
         "preserved_shape_names": sorted(preserve_names),
@@ -1326,9 +1368,9 @@ def audit_presentation(pptx_path: Path, context: dict[str, Any]) -> dict[str, An
         if item and item.get("action") in CONTENT_ACTIONS:
             if slide.shapes.title is None or not slide.shapes.title.text.strip():
                 add("E_TITLE_PLACEHOLDER", f"Generated slide {final_index} lacks a populated title placeholder", slide=final_index)
-            if item.get("action") in ("create", "append") and slide.slide_layout.name != item.get("layout"):
-                add("E_LAYOUT", f"Slide uses {slide.slide_layout.name!r}, plan requires {item.get('layout')!r}", slide=final_index)
-            if item.get("action") == "replace" and item.get("layout") and slide.slide_layout.name != item["layout"]:
+            if item.get("action") in ("create", "append") and not layout_matches(slide.slide_layout, str(item.get("layout"))):
+                add("E_LAYOUT", f"Slide uses {slide.slide_layout.name!r} ({layout_partname(slide.slide_layout)}), plan requires {item.get('layout')!r}", slide=final_index)
+            if item.get("action") == "replace" and item.get("layout") and not layout_matches(slide.slide_layout, str(item["layout"])):
                 add("E_LAYOUT", f"Replacement slide layout changed unexpectedly to {slide.slide_layout.name!r}", slide=final_index)
             if not slide.has_notes_slide or slide.notes_slide.notes_text_frame is None or not slide.notes_slide.notes_text_frame.text.strip():
                 add("E_NOTES_MISSING", "Generated slide has no speaker notes", slide=final_index)
@@ -1479,7 +1521,7 @@ def build_deck(args: argparse.Namespace) -> int:
             delete_slide(prs, slide)
         operations.append({"operation": "remove_template_sample_slides", "count": len(original_slides), "detail": "Slide masters, layouts, theme, and footer-bearing layouts are retained"})
         for item in plan["slides"]:
-            layout = next(layout for layout in prs.slide_layouts if layout.name == item["layout"])
+            layout = select_layout(prs, item["layout"])
             slide = prs.slides.add_slide(layout)
             operations.append(populate_slide(slide, item, context, extra_footer))
     else:
@@ -1493,7 +1535,7 @@ def build_deck(args: argparse.Namespace) -> int:
             if action in ("replace", "retain"):
                 slide = original_slides[item["target_slide"] - 1]
                 if action == "replace":
-                    if item.get("layout") and slide.slide_layout.name != item["layout"]:
+                    if item.get("layout") and not layout_matches(slide.slide_layout, str(item["layout"])):
                         raise SkillError("E_LAYOUT_CHANGE", f"{item['slide_id']}: in-place replacement cannot change layout; choose the matching actual layout", "missing_template")
                     operations.append(populate_slide(slide, item, context, extra_footer))
                 else:
@@ -1504,7 +1546,7 @@ def build_deck(args: argparse.Namespace) -> int:
             delete_slide(prs, original_slides[item["target_slide"] - 1])
         for item in plan["slides"]:
             if item["action"] == "append":
-                layout = next(layout for layout in prs.slide_layouts if layout.name == item["layout"])
+                layout = select_layout(prs, item["layout"])
                 slide = prs.slides.add_slide(layout)
                 operations.append(populate_slide(slide, item, context, extra_footer))
         listed_targets = {item["target_slide"] for item in plan["slides"] if item["action"] in TARGET_ACTIONS}
@@ -1848,6 +1890,30 @@ def bind_contract_artifacts(result: dict[str, Any], keys: list[str], artifacts: 
                 result[key] = sorted((a["path"] for a in matches))
 
 
+def load_review_record(path: Path, expected_slides: int) -> list[dict[str, Any]]:
+    """Validate an actual ordered per-page review; never invent observations."""
+    data = load_json(path)
+    entries = data.get("slides") if isinstance(data, dict) else None
+    if not isinstance(entries, list) or [e.get("slide") if isinstance(e, dict) else None for e in entries] != list(range(1, expected_slides + 1)):
+        raise SkillError("E_REVIEW_RECORD", f"Review record must contain exactly one ordered entry per final slide 1..{expected_slides}", "contract_issue")
+    normalized: list[dict[str, Any]] = []
+    for index, entry in enumerate(entries, 1):
+        if entry.get("status") not in {"pass", "fail", "unknown"}:
+            raise SkillError("E_REVIEW_RECORD", f"Review slide {index} has invalid status", "contract_issue")
+        observations = entry.get("observations")
+        if not isinstance(observations, str) or len(observations.strip()) < 10:
+            raise SkillError("E_REVIEW_RECORD", f"Review slide {index} lacks page-specific observations", "contract_issue")
+        checks = entry.get("checks")
+        if not isinstance(checks, dict) or set(checks) != set(PAGE_REVIEW_CHECKS):
+            raise SkillError("E_REVIEW_RECORD", f"Review slide {index} must provide exactly the checks {list(PAGE_REVIEW_CHECKS)}", "contract_issue")
+        if any(value not in {"pass", "fail", "unknown", "not_applicable"} for value in checks.values()):
+            raise SkillError("E_REVIEW_RECORD", f"Review slide {index} has an invalid check value", "contract_issue")
+        if entry["status"] == "pass" and any(value not in {"pass", "not_applicable"} for value in checks.values()):
+            raise SkillError("E_REVIEW_RECORD", f"Review slide {index} claims pass despite unresolved checks", "contract_issue")
+        normalized.append({"slide": index, "status": entry["status"], "observations": observations.strip(), "checks": checks})
+    return normalized
+
+
 def finalize_result(args: argparse.Namespace) -> int:
     case_path = Path(args.case).resolve()
     result_path = Path(args.result).resolve()
@@ -1906,9 +1972,27 @@ def finalize_result(args: argparse.Namespace) -> int:
     build = next((r for r in runs if r.get("kind") == "build"), None)
     render = next((r for r in runs if r.get("kind") == "render"), None)
     blockers: list[str] = []
+    page_reviews: list[dict[str, Any]] = []
+    page_review_path: Path | None = None
+    if args.page_review:
+        page_review_path = Path(args.page_review).resolve()
+        render_count = (render or {}).get("pptx", {}).get("slide_count")
+        if not isinstance(render_count, int) or render_count < 1:
+            blockers.append("A page-review record needs a render run with a measured PPTX slide count")
+        else:
+            try:
+                page_reviews = load_review_record(page_review_path, render_count)
+            except SkillError as exc:
+                blockers.append(f"Page-review record rejected: [{exc.code}] {exc}")
+        if page_reviews:
+            failed = [entry["slide"] for entry in page_reviews if entry["status"] != "pass"]
+            if failed:
+                blockers.append(f"Page-review records for slides {failed} are not pass; revise and rerender instead of certifying")
     if args.status == "complete":
         if "output_contract" not in case or not isinstance(case.get("output_contract"), (dict, list)):
             blockers.append("Actual case.json has no enumerable output_contract")
+        if args.page_review is None:
+            blockers.append("Complete requires --page-review with actual per-slide observations/checks; a bare attestation is not enough")
     for run in runs:
         if run.get("kind") == "render" and args.status == "complete" and run.get("case_id") != case.get("case_id"):
             blockers.append(f"Render run case_id {run.get('case_id')!r} does not match case {case.get('case_id')!r}")
@@ -1948,7 +2032,14 @@ def finalize_result(args: argparse.Namespace) -> int:
         "uncertainties": unique_dicts(uncertainties + ([{"type": "contract_issue", "detail": blocker} for blocker in blockers] if blockers else [])),
         "changes": unique_dicts(changes + [{"operation": "finalize_result", "tool_version": TOOL_VERSION, "requested_status": args.status, "actual_status": status}]),
         "checks": unique_dicts(checks + [{"check": "final_contract_and_artifacts", "status": "fail" if blockers else "pass", "blockers": blockers}]),
-        "review": {"agent_rendered_slide_review": bool(args.reviewed), "review_note": args.review_note, "scientific_certification": False, "scope": "Attestation of actual inspection only; not independent scientific peer review"},
+        "review": {
+            "agent_rendered_slide_review": bool(args.reviewed),
+            "review_note": args.review_note,
+            "page_review_record": str(page_review_path) if page_review_path else None,
+            "page_reviews": page_reviews,
+            "scientific_certification": False,
+            "scope": "Attestation of actual inspection plus per-page observations/checks; not independent scientific peer review",
+        },
         "software_runs": [{"kind": run.get("kind"), "software": run.get("software", {}), "renderer": run.get("renderer"), "preview_renderer": run.get("preview_renderer")} for run in runs],
     })
     result["placeholder_fields"] = [key for key in keys if key != "case_id" and result.get(key) is None]
@@ -2138,6 +2229,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--run", action="append")
     p.add_argument("--status", choices=("partial", "complete", "failed"), required=True)
     p.add_argument("--reviewed", action="store_true")
+    p.add_argument("--page-review", help="JSON with one ordered actual observation/check record per final rendered slide")
     p.add_argument("--review-note")
     p.add_argument("--note", action="append", default=[])
     p.add_argument("--uncertainty", action="append", default=[])

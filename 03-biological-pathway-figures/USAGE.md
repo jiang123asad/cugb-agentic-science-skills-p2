@@ -28,9 +28,11 @@ If the task is primarily a quantitative chart rather than a biological mechanism
 The Skill root contains exactly these portable UTF-8 resources:
 
 ```text
+GITHUB_URL.txt
 SKILL.md
 USAGE.md
 scripts/pathway_tool.py
+scripts/test_pathway_tool.py
 schema/pathway.schema.json
 examples/synthetic_case.json
 examples/synthetic_operations.json
@@ -88,7 +90,7 @@ Read the files themselves. A figure label such as `figure03` identifies a target
 3. **Containment table:** record direct compartment placement, membrane role, and immediate complex membership. Do not infer observed membership from similarity or co-mention.
 4. **Edge table:** record relation, source/upstream, target/downstream, direction, certainty, and evidence. Add only stated edges; no transitive closure.
 5. **Layout:** use compartments as containers, cross membrane boundaries with transmembrane entities, and route branches/feedback explicitly. Keep a dedicated legend region.
-6. **Render and provenance:** generate native SVG and a ledger containing model/SVG hashes, sources, every element's evidence, exclusions, issues, revisions, and required reviews.
+6. **Render and provenance:** generate native SVG and a ledger containing model/SVG hashes, sources, every element's complete semantic snapshot and evidence, exclusions, issues, revisions, quote-check scope, and required reviews.
 7. **Export and native review:** inspect the real SVG/PNG/PDF, revise coordinates/evidence, and repeat exports until scientific and visual checks pass or honest limits remain.
 
 Coordinates and ordering are deterministic for a given model/tool version. Model hashes are canonical JSON SHA-256; timestamps are null unless supplied in an operations document. Export bytes can vary with converter and fonts, so actual versions and output hashes are recorded.
@@ -151,7 +153,7 @@ Explicit approval, only when genuinely supplied by the user/task:
 }
 ```
 
-Do not use agent self-approval. Unapproved inference is omitted by default and listed in ledger `exclusions`. `--show-unapproved-inference` retains it only as a visibly marked review draft. Approved inference remains visually distinct.
+Do not use agent self-approval. Unapproved inference is omitted by default and listed in ledger `exclusions`. `--show-unapproved-inference` retains it only as a visibly marked review draft. Approved inference remains visually distinct. Inference `based_on` references must be declared source/element IDs; the checker warns when omitted and errors on unknown references.
 
 Additional evidence separation:
 
@@ -161,6 +163,7 @@ Additional evidence separation:
 - compartment with `parent`: direct `parent_evidence` is required for the containment claim;
 - modification `text`, optional edge `label`, and measurement `display`: exact text must appear in their direct `source_text`; inferred modifications are rejected;
 - expression/significance/other measurement: direct evidence and precise data locator are mandatory; inference is rejected. When optional numeric `value` or `unit` is supplied, it must agree with and appear in `display`; the full measurement is retained in the ledger.
+- unresolved inference/uncertainty and unknown placement should be linked to an open typed issue. A central unresolved gap carries `blocks_completion: true`; the combined final audit rejects `complete` while such an issue remains open.
 
 ### Compartments
 
@@ -188,7 +191,7 @@ Optional fields:
 - `measurements`: `{kind, display, optional value, optional unit, evidence}` entries;
 - corresponding `location_evidence`, `membership_evidence`, and `name_evidence` described above.
 
-The checker requires complex members geometrically inside the complex and in the same inherited compartment. Ordinary physical nodes must be inside their compartment. A transmembrane node must belong to a membrane, be centered on it, and cross both its top and bottom bounds. A soluble node cannot be placed inside a membrane. Unknown physical placement produces a visible `[compartment unknown]` mark and warning; add a `missing_evidence` issue and do not silently guess.
+The checker requires complex members geometrically inside the complex and in the same inherited compartment. Ordinary physical nodes must be inside their compartment. A transmembrane node must belong to a membrane, be centered on it, and cross both its top and bottom bounds. `membrane_bound`, `extracellular_surface`, and `intracellular_surface` likewise require a membrane compartment rather than a soluble substitute. A soluble node cannot be placed inside a membrane. Unknown physical placement produces a visible `[compartment unknown]` mark and warning; add a `missing_evidence` issue and do not silently guess.
 
 ### Edges and direction
 
@@ -205,13 +208,15 @@ For `source_to_target`, `source` is upstream and `target` is downstream. Optiona
 | `transport` | Double chevron | `source_to_target`; route compartments required unless uncertain |
 | `unknown` | Open arrow when directed; no endpoint glyph if direction unknown | Must carry an uncertainty explanation |
 
-`certainty` is `certain` or `uncertain`. `direction="unknown"` requires `certainty="uncertain"` and a nonempty `uncertainty` explanation. Transport `from_compartment`/`to_compartment` must match endpoint node compartments. Dashes encode uncertainty/evidence separately from marker shape; the generated legend lists each actually used combination.
+`certainty` is `certain` or `uncertain`. `direction="unknown"` requires `certainty="uncertain"` and a nonempty `uncertainty` explanation. Transport `from_compartment`/`to_compartment` must match endpoint node compartments. Modification edges should carry a target modified state or exact edge detail. Dashes encode uncertainty/evidence separately from marker shape; the generated legend lists each actually used combination.
+
+Validation also reports non-endpoint node overlap, edge/node intersection, and unrelated edge crossings as warnings. These checks deliberately permit complex/member containment and shared endpoints; they do not replace visual inspection. Resolve warnings by changing coordinates/routes or documenting the deliberate layout before using `--strict`.
 
 ### Issues and revisions
 
-An issue has `id`, `type`, `status` (`open`/`resolved`), `detail`, optional `elements`, and optional `resolution`. Types are `missing_evidence`, `ambiguous_mechanism`, `export_failure`, `tool_failure`, `layout_issue`, `data_mapping`, and `other`.
+An issue has `id`, `type`, `status` (`open`/`resolved`), `detail`, optional `elements`, optional `blocks_completion`, and optional `resolution`. Types are `missing_evidence`, `ambiguous_mechanism`, `export_failure`, `tool_failure`, `layout_issue`, `data_mapping`, and `other`. Set `blocks_completion: true` only for a genuinely central unresolved requirement, not to inflate the importance of a minor limitation.
 
-A revision records `revision`, `previous_model_sha256`, `reason`, nullable `timestamp_utc`, and the exact `operations`. Never overwrite original evidence silently.
+A revision records `revision`, `previous_model_sha256`, `reason`, nullable `timestamp_utc`, exact `operations`, and `changes` with before/after semantic snapshots. Never overwrite original evidence silently.
 
 ## 7. Complete command reference
 
@@ -235,7 +240,7 @@ python3 /skills/weekly-skill/scripts/pathway_tool.py render \
   --svg /app/output/pathway.svg --ledger /app/output/provenance.json
 ```
 
-Add `--show-unapproved-inference` only to a review draft. Stable layers are `layer-compartments`, `layer-compartment-labels`, `layer-complexes`, `layer-nodes`, `layer-edges`, and `layer-legend`. IDs include `node-ID`, `edge-ID`, `compartment-ID`, text IDs, and endpoint glyph IDs. Marker definitions are also retained as reusable SVG semantics; visible endpoint geometry is explicit for compatibility with renderers that ignore SVG `<marker>` references.
+Add `--show-unapproved-inference` only to a review draft. Stable layers are `layer-compartments`, `layer-compartment-labels`, `layer-complexes`, `layer-nodes`, `layer-edges`, and `layer-legend`; each is both an ordinary stable SVG group and a named native Inkscape layer. IDs include `node-ID`, `edge-ID`, `compartment-ID`, text IDs, and endpoint glyph IDs. Marker definitions are also retained as reusable SVG semantics; visible endpoint geometry is explicit for compatibility with renderers that ignore SVG `<marker>` references. Every ledger element record includes `semantic_snapshot`, so the exact displayed entity type/name, endpoints, relation, direction, certainty, route, placement, and evidence remain auditable together.
 
 ### Source-preserving JSON edit
 
@@ -255,12 +260,12 @@ The output must differ from the input. Supported operations:
 | `resize_node` | node `id`, finite `width`, `height` |
 | `set_compartment_bounds` | compartment `id`, finite `x`, `y`, `width`, `height` |
 | `set_edge_points` | edge `id`, `points` array |
-| `set_edge_relation` | edge `id`, `relation`, `direction`, replacement `evidence` |
+| `set_edge_relation` | edge `id`, `relation`, `direction`, replacement direct `evidence`; optional `certainty`, `uncertainty`, `from_compartment`, `to_compartment` |
 | `approve_inference` | inferred element `id`, `approved_by`, `reference`, optional `note` |
 | `add_issue` | new `issue` object |
 | `resolve_issue` | issue `id` and `resolution` |
 
-An operations document can contain `operations`, `revision`, `reason`, and `timestamp_utc`. The edited model is revalidated before writing. Moving/resizing can expose invalid containment or label overflow, which must be fixed rather than ignored.
+An operations document can contain `operations`, `revision`, `reason`, and `timestamp_utc`. The edited model is revalidated before writing. Label and relation replacements require direct evidence. Each revision stores before/after snapshots for reversible semantic review in addition to the previous canonical model hash. Moving/resizing can expose invalid containment, overlap, or label overflow, which must be fixed rather than ignored.
 
 ### Source-preserving supplied-SVG edit
 
@@ -269,8 +274,11 @@ python3 /skills/weekly-skill/scripts/pathway_tool.py svg-edit \
   /input/original.svg --operations /app/work/svg_operations.json \
   --output /app/output/pathway.svg \
   --original-copy /app/output/original.svg \
-  --record /app/output/svg_edit.json --case-id CASE_ID_FROM_CASE_JSON
+  --record /app/output/svg_edit.json --case-id CASE_ID_FROM_CASE_JSON \
+  --source-root /input --verify-quotes
 ```
+
+For verifiable text-source edits, the operations object includes a `sources` array using the same `id`/`path`/optional `sha256` records as the pathway model. `--verify-quotes` requires this array, validates source IDs/hashes, and checks every direct edit quote against the referenced UTF-8 text-like file. For a PDF/binary source, omit `--verify-quotes` and perform/record native page quotation review; the tool does not pretend to parse it. Without a declared source registry, structural evidence validation still works but `evidence_verification.external_native_review_required` remains true.
 
 Operations target existing stable IDs:
 
@@ -294,7 +302,7 @@ python3 /skills/weekly-skill/scripts/pathway_tool.py check-exports \
   --pdf /app/output/pathway.pdf --report /app/output/integrity.json
 ```
 
-Export writes `pathway.export.json` unless `--report` is supplied. It stages conversions before atomically accepting them, retains successful artifacts, identifies pre-existing stale outputs rather than counting them as current, and returns nonzero if any requested export/integrity check fails. SVG checking parses XML and duplicate IDs/layers/text; PNG checking validates signature/IHDR/nonzero dimensions; PDF checking validates header/EOF/page objects. `check-exports` with no file is an error, not a pass. These are integrity checks, not full renderer or scientific validation.
+Export writes `pathway.export.json` unless `--report` is supplied. It stages conversions before atomically accepting them, retains successful artifacts, identifies pre-existing stale outputs rather than counting them as current, and returns nonzero if any requested export/integrity check fails. SVG checking parses XML and duplicate IDs/layers/text, including native Inkscape layer declarations. PNG checking walks every chunk, verifies CRCs, requires IHDR/IDAT/IEND and nonzero dimensions, and reports `pHYs` DPI when present. PDF checking validates header/EOF/page objects. PyMuPDF PNG export sets both pixel scaling and actual DPI metadata. `check-exports` with no file is an error, not a pass. These are integrity checks, not full renderer or scientific validation.
 
 ### Initialize and check `result.json`
 
@@ -303,10 +311,15 @@ python3 /skills/weekly-skill/scripts/pathway_tool.py init-result \
   --case /input/case.json --task /input/task.md --output /app/output/result.json
 
 python3 /skills/weekly-skill/scripts/pathway_tool.py check-result \
-  --case /input/case.json --result /app/output/result.json --output-root /app/output
+  --case /input/case.json --result /app/output/result.json --output-root /app/output \
+  --model /app/output/pathway.source.json --ledger /app/output/provenance.json \
+  --svg /app/output/pathway.svg --export-report /app/output/pathway.export.json \
+  --source-root /input
 ```
 
-Initialization refuses to overwrite an existing result unless `--update` is explicitly given. `--update` merges only newly missing contract fields and current input hashes, preserves existing real values/status, and rejects a different `case_id`; normally update the existing JSON with real state instead of reinitializing it. The checker verifies case ID, top-level original contract-field presence, honest run-record arrays, declared null placeholders, completion state, conventional artifact paths, and path-like original contract values (`.svg`, `.png`, `.pdf`, `.json`, data files). It does not replace any case-specific nested schema validation and does not judge biology.
+Initialization refuses to overwrite an existing result unless `--update` is explicitly given. `--update` merges only newly missing contract fields and current input hashes, preserves existing real values/status, removes placeholders once real values are supplied, and rejects a different `case_id`; normally update the existing JSON with real state instead of reinitializing it. The basic checker verifies case ID, original contract-field presence, declared placeholders, completion state, nested `type`/`required`/`properties`/`items`/`enum`/length constraints used by the contract, real nonempty artifact paths, declared artifact hashes, and SVG/PNG/PDF integrity. Metadata strings such as `status` are not misclassified as paths.
+
+The combined options additionally revalidate the final model, compare canonical model and actual SVG hashes across model/ledger/export report, require a passed export report for `complete`, and reject unresolved model issues or result uncertainties marked `blocks_completion`. Add `--verify-quotes` for text-like sources and `--strict` to reject model warnings. For supplied-SVG-only edits, omit `--model`/`--ledger` if no model was created and audit the actual edit record; never invent a source model. These checks improve contract/hash honesty but do not replace case-specific judgement or certify biology.
 
 ## 8. Synthetic non-official minimal example
 
@@ -317,6 +330,9 @@ Run from a POSIX-like Python environment with a temporary directory outside the 
 ```bash
 SKILL=/skills/weekly-skill
 TMP_WORK="$(mktemp -d)"
+
+# Run seven offline structural/provenance/edit/result/negative regression tests.
+PYTHONDONTWRITEBYTECODE=1 python3 "$SKILL/scripts/test_pathway_tool.py"
 
 # Initialize a syntactically valid, honest partial manifest with all toy contract fields.
 python3 "$SKILL/scripts/pathway_tool.py" init-result \
@@ -352,7 +368,7 @@ python3 "$SKILL/scripts/pathway_tool.py" render \
   --ledger "$TMP_WORK/provenance.edited.json"
 ```
 
-Expected structural behavior for the unedited toy model: nine typed nodes, five rendered direct edges, and one excluded unapproved inference. The figure includes a transmembrane receptor, a contained two-member complex, modification, cytosol-to-nucleus transport, inhibition, a data-located synthetic expression label, and a generated legend. This numeric description is a test expectation for the toy interface, not a benchmark result.
+Expected structural behavior for the unedited toy model: nine typed nodes, five rendered direct edges, and one excluded unapproved inference. The figure includes a transmembrane receptor, a contained two-member complex, modification, cytosol-to-nucleus transport retaining the source-stated modified state, inhibition, a data-located synthetic expression label, six native layers, and a generated legend. This numeric description is a test expectation for the toy interface, not a benchmark result.
 
 For a visibly marked inference review draft only:
 
@@ -378,6 +394,8 @@ Standard Python exit codes are `0` for success and nonzero for actionable failur
 | `E_MEMBRANE_ROLE`, `E_TRANSMEMBRANE_SPAN`, `E_COMPARTMENT_PLACEMENT` | Correct evidence-backed compartment and geometry; visually recheck membrane biology. |
 | `E_COMPLEX_MEMBER`, `E_COMPLEX_GEOMETRY` | Use direct immediate membership and contain members in the complex, or omit unsupported membership. |
 | `E_LABEL_OVERFLOW`, `E_LEGEND_OVERFLOW`, `E_OUTSIDE_CANVAS` | Enlarge node/legend/canvas or reduce source-faithful annotations; no silent truncation. |
+| `W_NODE_OVERLAP`, `W_EDGE_NODE_OVERLAP`, `W_EDGE_CROSSING` | Adjust coordinates or explicit route bends and inspect previews; `--strict` rejects unresolved warnings. |
+| `E_INFERENCE_BASIS`, `W_UNRESOLVED_ISSUE`, `E_BLOCKING_ISSUE` | Correct `based_on` IDs, link open typed issues, and resolve central gaps before claiming completion. |
 | `E_EXPORTER_UNAVAILABLE`, `E_EXPORT_PROCESS`, `E_EXPORT_INCOMPLETE` | Keep partial SVG/ledger, consult `resources.yaml`, select a real exporter, record failure separately, rerun. |
 | `E_SVG_ID`, `E_STABLE_ID`, `E_SOURCE_PRESERVATION` | Target existing stable IDs and use distinct original/output paths. |
 | `E_CONTRACT_FIELD`, `E_CASE_ID`, `E_ARTIFACT_MISSING` | Restore original contract fields, exact case ID, and actual artifact paths before completion. |
@@ -411,4 +429,4 @@ A scientific ambiguity can coexist with perfectly valid exports. Conversely, a f
 - Arbitrary supplied-SVG semantics cannot be inferred from XML. `svg-edit` is deliberately allowlisted and depends on stable IDs and native review.
 - Structural validators and export checks never certify biological correctness.
 
-For maintenance, increment `TOOL_VERSION`/schema version deliberately; keep stable IDs and visual mappings backward compatible or document migration. Update `SKILL.md`, `USAGE.md`, schema, and synthetic model together. Re-run in-memory/py_compile compilation, strict synthetic quote validation, default and marked-inference renders, model and SVG edit tests, actual PNG/PDF/PDF-preview inspection, and deliberate failure cases in a temporary directory outside the submission. Preserve the rule that unapproved inference cannot silently become observed and that partial outputs remain honest.
+For maintenance, increment `TOOL_VERSION`/schema version deliberately; keep stable IDs and visual mappings backward compatible or document migration. Update `SKILL.md`, `USAGE.md`, schema, tests, and synthetic model together. Run `PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_pathway_tool.py`, in-memory compilation (or remove generated bytecode), strict synthetic quote validation, default and marked-inference renders, model and quote-verified SVG edit tests, actual PNG/PDF/PDF-preview inspection, and deliberate quote/geometry/truncated-export/stale-hash failures in a temporary directory outside the submission. Preserve the rule that unapproved inference cannot silently become observed and that partial outputs remain honest.

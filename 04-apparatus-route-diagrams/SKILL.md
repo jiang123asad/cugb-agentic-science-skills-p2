@@ -31,7 +31,7 @@ Create `/app/work/apparatus-route.json` and an extraction table. For every item,
 - **Components:** use a named apparatus/route kind only when text or visual evidence supports it. Preserve exact equipment IDs and labels. A valve, pump, sensor, reactor, controller, junction, or other specific kind is never a decorative guess.
 - **Ports:** declare every port on its component with stable local ID, optional exact source label, side/offset, flow compatibility, and evidence. Connections must address `component` + `port`; component-to-component implicit endpoints are forbidden.
 - **Connections:** record explicit `from`/`to` ports, connector, flow, direction, role, evidence, and waypoints. Distinguish material, energy, information, and step sequence visually and in the generated legend. `from_to` means the filled arrow ends at `to`. Use `undirected` only when a sourced connection does not assert flow direction; use `unknown` plus uncertainty and an open ambiguity issue when direction is unresolved.
-- **Steps/stages:** bind every step label/order and stage label/order/membership to evidence. Use sequence connections for order. A non-feedback sequence must increase step order. Every cycle in the directed `from_to` graph must contain an explicitly sourced `feedback` or `recycle` connection; a sourced bidirectional connector is not expanded into two opposing sequence edges. Do not compute or “repair” topology.
+- **Steps/stages:** bind every step label/order and stage label/order/membership to evidence. Use sequence connections for order. A non-feedback sequence must increase step order. Every cycle in the directed `from_to` graph must contain an explicitly sourced `feedback` or `recycle` connection; the validator removes those sourced edges and rejects any remaining directed cycle by strongly connected component, so a second unsourced loop inside an otherwise sourced recycle component still fails. A sourced bidirectional connector is not expanded into two opposing sequence edges. Do not compute or “repair” topology.
 - **Branches/feedback/containment:** represent branches by actual sourced port topology and roles, not extra arrows. Use `role_evidence` for branch/feedback/recycle/waste/termination. Put logical stage membership in `stages[].members`; put physical containment in `containers[].members` with separate membership evidence. Never use a flow arrow to mean containment.
 - **Conditions:** preserve exact wording/value/unit and attach each condition to a declared component, connection, step, stage, or container ID. Do not infer a temperature, pressure, duration, threshold, or termination condition.
 - **Combined figures:** use disjoint `panels` with exact sourced panel labels and `apparatus`, `technical_route`, `combined`, or `other` kind. Components, stages, containers, and conditions must remain in their declared panel unless a connection is explicitly marked and reviewed as `cross_panel`.
@@ -65,6 +65,16 @@ python3 /skills/weekly-skill/scripts/apparatus_tool.py render \
 
 Copy the final JSON model to `/app/output/apparatus-route.source.json`. Use `--strict` only when all warnings/open issues are intentionally resolved or disposed. A non-strict render can be a useful honest partial, but its open issues must keep final status `partial`.
 
+Model validation does not prove the **delivered SVG** still matches that model. After every render and every SVG edit, independently audit the actual delivered bytes:
+
+```bash
+python3 /skills/weekly-skill/scripts/apparatus_tool.py audit-svg \
+  --model /app/work/apparatus-route.json --svg /app/output/apparatus-route.svg \
+  --source-root /input --verify-quotes --report /app/output/svg-audit.json
+```
+
+`audit-svg` rechecks required editable layers, per-element groups, exact visible labels, component/panel/stage/container/condition geometry, port-marker coordinates, connection polylines through the declared from-port/waypoints/to-port, arrowhead presence and direction, flow/direction styling, generated legend entries, stale undeclared groups, external references, and the SVG's declared model hash/case ID. It also compares against a fresh deterministic render: a byte difference is a **warning** (a reviewed `svg-edit` can explain it), while scientific/geometry drift is an **error**. Endpoint auditing supports the absolute `M`/`L`/`Z` polylines this Skill emits; other path syntax is warned about and needs manual inspection. Fix errors before export; do not export a stale or drifted figure.
+
 The deterministic SVG has named panel, stage, container, connection, component, port, condition, legend, and title layers. It preserves editable text, stable IDs, explicit port circles, stage/container groups, source data attributes, and editable polygon arrowheads. The legend is generated from the same flow/direction/component mappings as the drawing. The audit contains source/element provenance, counts, issues, warnings, revisions, hashes, and `scientific_correctness_certified: false`.
 
 ## C. Edit by ID without destroying sources
@@ -87,10 +97,13 @@ For an existing SVG, `svg-edit` permits only simple text and allowlisted style/p
 ```bash
 python3 /skills/weekly-skill/scripts/export_check.py \
   --svg /app/output/apparatus-route.svg \
+  --model /app/work/apparatus-route.json \
   --output-dir /app/output --basename apparatus-route \
   --audit /app/output/export-audit.json \
   --dpi 300 --preview-dpi 160 --require-color RGB
 ```
+
+`--model` is the export fidelity gate: the same independent SVG/model audit runs **before conversion**, and any fidelity error (for example a reversed arrow, detached port, drifted exact label, stale model hash, or undeclared component group) stops the export with `svg_model_fidelity` failed instead of baking the defect into PNG/PDF. Omit `--model` only for an SVG that genuinely has no source-bound model, and disclose that weaker provenance in the audit/result.
 
 When actual task/template requirements exist, add `--width-mm ... --height-mm ...`, `--min-font-size-pt ...`, and `--min-line-width-mm ...`; never invent journal thresholds. The default 300-DPI RGB setting is only a Skill preview preset. Export selects an actually detected CairoSVG, Inkscape, rsvg-convert, or PyMuPDF and records tools, versions/origins, dimensions, DPI, color, font, line, hash, and failure evidence. It also renders `apparatus-route.pdf_preview.png` from the **delivered PDF** with pdftoppm or PyMuPDF when available. Conversion and PDF-preview rasterization are staged; only newly created checked files are accepted, and a pre-existing stale file is not counted as current output. No exporter is installed/downloaded and no file extension is renamed to fake an export.
 
@@ -111,7 +124,10 @@ Update `/app/output/result.json` with all original contract fields plus actual a
 ```bash
 python3 /skills/weekly-skill/scripts/apparatus_tool.py check-result \
   --case /input/case.json --result /app/output/result.json \
-  --output-root /app/output --report /app/output/result-check.json
+  --output-root /app/output --report /app/output/result-check.json \
+  --require apparatus-route.svg --require apparatus-route.source.json
 ```
+
+Add one `--require` per artifact the actual task requests (relative paths inside the output root only; absolute paths and `..` are rejected). Schema-shaped contract descriptors are validated recursively for types, nested required fields, enum/const, numeric/array bounds and `additionalProperties`; unsupported schema keywords are reported explicitly rather than silently ignored. This remains a contract/technical check, not a scientific-fidelity judgment.
 
 Read back final JSON/SVG and audits, compare hashes and revision records, verify every declared artifact exists and previews correspond to the final SVG, then stop with an honest status.

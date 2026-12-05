@@ -128,6 +128,9 @@
       "compartment": "nucleus",
       "location_evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 9", "source_text": "Nuclear ToyTF inhibits ToyTargetGene in Nucleus."},
       "x": 960, "y": 465, "width": 130, "height": 60,
+      "modifications": [
+        {"text": "ToyTF-pSer9", "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 8", "source_text": "ToyTF-pSer9 transports from Cytosol to Nucleus."}}
+      ],
       "evidence": {"status": "direct", "source_id": "toy-source", "locator": "synthetic_sources.md, line 9", "source_text": "Nuclear ToyTF inhibits ToyTargetGene in Nucleus."}
     },
     {
@@ -190,7 +193,7 @@
       "source": "target-gene", "target": "receptor",
       "relation": "inhibition", "direction": "source_to_target", "certainty": "uncertain",
       "uncertainty": "Synthetic reviewer has not approved this speculative feedback; default render excludes it.",
-      "points": [{"x": 1300, "y": 700}, {"x": 220, "y": 700}, {"x": 220, "y": 300}],
+      "points": [{"x": 1300, "y": 700}, {"x": 320, "y": 700}, {"x": 320, "y": 300}],
       "evidence": {"status": "inference", "rationale": "A synthetic speculative feedback only; no observed relation or transitive closure is claimed.", "based_on": ["e-inhibition", "e-binding"], "approval": {"approved": false}}
     }
   ],
@@ -199,6 +202,7 @@
       "id": "issue-feedback",
       "type": "ambiguous_mechanism",
       "status": "open",
+      "blocks_completion": true,
       "elements": ["e-feedback-unapproved"],
       "detail": "Synthetic feedback is agent inference without explicit approval and is excluded by default; this is not an export/tool failure."
     }

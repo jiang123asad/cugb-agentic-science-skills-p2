@@ -30,7 +30,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import xml.etree.ElementTree as ET
 import zlib
 
-TOOL_VERSION = "1.0"
+TOOL_VERSION = "1.1"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 FONT_NAME_RE = re.compile(r"\s+(yes|no)\s+(yes|no)\s+(yes|no)\s+\d+\s+\d+\s*$", re.IGNORECASE)
 
@@ -176,6 +176,7 @@ def inspect_svg(path: Path, requested_width_mm: Optional[float], requested_heigh
     identifiers: List[str] = []
     external_references: List[str] = []
     text_count = 0
+    text_strings: List[str] = []
     font_families: set = set()
     font_sizes_pt: List[float] = []
     line_widths_px: List[float] = []
@@ -196,6 +197,12 @@ def inspect_svg(path: Path, requested_width_mm: Optional[float], requested_heigh
                     font_families.add(cleaned)
         if element.tag.endswith("text"):
             text_count += 1
+            tspans = [child for child in element if child.tag.endswith("tspan")]
+            pieces = [child.text or "" for child in tspans] if tspans else ["".join(element.itertext())]
+            for piece in pieces:
+                cleaned = " ".join(piece.split())
+                if cleaned:
+                    text_strings.append(cleaned)
             try:
                 font_sizes_pt.append(length_px(size or "16") * 72.0 / 96.0)
             except ExportError:
@@ -229,6 +236,7 @@ def inspect_svg(path: Path, requested_width_mm: Optional[float], requested_heigh
         "path": str(path), "sha256": sha256(data), "width_px": width_px, "height_px": height_px,
         "viewBox": view_box, "physical_width_mm": physical_width_mm, "physical_height_mm": physical_height_mm,
         "id_count": len(identifiers), "editable_text_element_count": text_count,
+        "editable_text_strings": text_strings,
         "font_families": sorted(font_families), "font_sizes_pt": sorted(font_sizes_pt),
         "font_sizes_pt_at_requested_size": sorted(value * min(sx, sy) for value in font_sizes_pt),
         "line_widths_px": sorted(line_widths_px),
@@ -308,6 +316,118 @@ def write_png_dpi(path: Path, dpi: float) -> Dict[str, Any]:
     result = parse_png(path.read_bytes())
     result["dpi_metadata_action"] = "pHYs written from requested physical size and verified raster dimensions"
     return result
+
+
+def inspect_png_pixels(data: bytes) -> Dict[str, Any]:
+    """Decode non-interlaced 8-bit PNG pixels and estimate non-background ink.
+
+    This is deliberately limited rather than pretending to support every PNG.
+    RGBA is composited on white. Four-corner background and a small RGB distance
+    are used for the observation; this is not a scientific or aesthetic score.
+    """
+    cursor = len(PNG_SIGNATURE)
+    idat = bytearray()
+    ihdr = None
+    while cursor + 12 <= len(data):
+        length = struct.unpack(">I", data[cursor:cursor + 4])[0]
+        kind = data[cursor + 4:cursor + 8]
+        payload = data[cursor + 8:cursor + 8 + length]
+        if kind == b"IHDR":
+            ihdr = payload
+        elif kind == b"IDAT":
+            idat.extend(payload)
+        cursor += 12 + length
+        if kind == b"IEND":
+            break
+    if ihdr is None or len(ihdr) != 13:
+        return {"status": "not_checked", "reason": "IHDR unavailable"}
+    width, height, depth, color_type, _, _, interlace = struct.unpack(">IIBBBBB", ihdr)
+    channels = {0: 1, 2: 3, 4: 2, 6: 4}.get(color_type)
+    if depth != 8 or channels is None or interlace != 0:
+        return {"status": "not_checked", "reason": "Pixel audit supports only non-interlaced 8-bit gray/gray-alpha/RGB/RGBA PNG.",
+                "bit_depth": depth, "color_type": color_type, "interlace": interlace}
+    if width <= 0 or height <= 0 or width * height > 25000000:
+        return {"status": "not_checked", "reason": "Pixel audit declined zero-size or >25-megapixel PNG to bound memory; inspect with an image tool."}
+    try:
+        raw = zlib.decompress(bytes(idat))
+    except zlib.error as exc:
+        return {"status": "not_checked", "reason": "IDAT decompression failed: " + str(exc)}
+    stride = width * channels
+    if len(raw) != height * (stride + 1):
+        return {"status": "not_checked", "reason": "Decoded scanline byte count differs from IHDR."}
+
+    def paeth(a: int, b: int, c: int) -> int:
+        estimate = a + b - c
+        da, db, dc = abs(estimate - a), abs(estimate - b), abs(estimate - c)
+        return a if da <= db and da <= dc else (b if db <= dc else c)
+
+    previous = bytearray(stride)
+    rows: List[bytearray] = []
+    offset = 0
+    for _ in range(height):
+        filter_type = raw[offset]
+        source = raw[offset + 1:offset + 1 + stride]
+        offset += stride + 1
+        if filter_type == 0:
+            current = bytearray(source)
+        elif filter_type == 2:
+            current = bytearray((value + previous[index]) & 255 for index, value in enumerate(source))
+        elif filter_type in (1, 3, 4):
+            current = bytearray(stride)
+            for index, value in enumerate(source):
+                left = current[index - channels] if index >= channels else 0
+                up = previous[index]
+                upper_left = previous[index - channels] if index >= channels else 0
+                if filter_type == 1:
+                    predictor = left
+                elif filter_type == 3:
+                    predictor = (left + up) // 2
+                else:
+                    predictor = paeth(left, up, upper_left)
+                current[index] = (value + predictor) & 255
+        else:
+            return {"status": "not_checked", "reason": "Unknown PNG filter %d" % filter_type}
+        rows.append(current)
+        previous = current
+
+    def rgb(x: int, y: int) -> Tuple[int, int, int]:
+        row = rows[y]
+        start = x * channels
+        if color_type in (0, 4):
+            gray = row[start]
+            alpha = row[start + 1] if color_type == 4 else 255
+            base = (gray, gray, gray)
+        else:
+            base = (row[start], row[start + 1], row[start + 2])
+            alpha = row[start + 3] if color_type == 6 else 255
+        if alpha < 255:
+            return tuple((channel * alpha + 255 * (255 - alpha)) // 255 for channel in base)
+        return base
+
+    corners = [rgb(0, 0), rgb(width - 1, 0), rgb(0, height - 1), rgb(width - 1, height - 1)]
+    background = max(sorted(set(corners)), key=corners.count)
+    step_x = max(1, width // 1000)
+    step_y = max(1, height // 1000)
+    sampled = ink = 0
+    min_x, min_y, max_x, max_y = width, height, -1, -1
+    colors = set()
+    for y in range(0, height, step_y):
+        for x in range(0, width, step_x):
+            color = rgb(x, y)
+            sampled += 1
+            if len(colors) < 4096:
+                colors.add(color)
+            if max(abs(color[index] - background[index]) for index in range(3)) > 12:
+                ink += 1
+                min_x, min_y = min(min_x, x), min(min_y, y)
+                max_x, max_y = max(max_x, x), max(max_y, y)
+    coverage = ink / sampled if sampled else 0.0
+    return {"status": "checked", "method": "zlib IDAT decode + PNG unfilter; RGBA composited on white; sampled non-background pixels",
+            "background_rgb": list(background), "sampled_pixels": sampled, "ink_pixels": ink,
+            "ink_coverage": coverage, "distinct_sampled_rgb_colors_capped": len(colors),
+            "ink_bbox_normalized": [min_x / width, min_y / height, max_x / width, max_y / height] if ink else None,
+            "sample_step": [step_x, step_y],
+            "scope": "Nonblank/layout observation only; ink is not correctness, readability, or scientific validation."}
 
 
 def pdf_stream_data(data: bytes) -> Tuple[List[bytes], List[str]]:
@@ -411,13 +531,18 @@ def inspect_pdf(path: Path, tools: Dict[str, Any], timeout: int) -> Dict[str, An
             document = module.open(str(path))
             page_sizes = []
             page_streams = []
+            page_text = []
             for page in document:
                 page_sizes.append([page.rect.width * 25.4 / 72.0, page.rect.height * 25.4 / 72.0])
                 contents = page.read_contents()
                 if contents:
                     page_streams.append(bytes(contents))
+                page_text.append(page.get_text("text"))
             result["pymupdf_page_count"] = document.page_count
             result["pymupdf_page_sizes_mm"] = page_sizes
+            result["text_layer_extraction"] = {"status": "checked", "method": "PyMuPDF page.get_text",
+                                               "characters": sum(len(text) for text in page_text),
+                                               "text": "\n".join(page_text)}
             document.close()
             if page_streams:
                 streams = page_streams
@@ -754,6 +879,7 @@ def export_command(args: argparse.Namespace) -> int:
                 if abs(initial["width_px"] - width_px) > 1 or abs(initial["height_px"] - height_px) > 1:
                     raise ExportError("PNG_DIMENSION_MISMATCH", "Actual PNG %dx%d does not match requested %dx%d." % (initial["width_px"], initial["height_px"], width_px, height_px))
                 exports["png"]["inspection"] = write_png_dpi(png_path, args.dpi)
+                exports["png"]["inspection"]["pixel_audit"] = inspect_png_pixels(png_path.read_bytes())
                 exports["png"]["status"] = "rendered_and_checked"
             except (OSError, ExportError) as exc:
                 exports["png"]["status"] = "failed"
@@ -763,6 +889,22 @@ def export_command(args: argparse.Namespace) -> int:
         if exports["pdf"]["status"] == "rendered_unverified":
             try:
                 exports["pdf"]["inspection"] = inspect_pdf(pdf_path, tools, args.timeout)
+                pdf_inspection = exports["pdf"]["inspection"]
+                extraction = pdf_inspection.get("text_layer_extraction", {})
+                if extraction.get("status") == "checked":
+                    extracted_text = extraction.pop("text", "")
+                    normalize = lambda value: " ".join(value.split()).casefold()
+                    normalized_pdf = normalize(extracted_text)
+                    expected = [normalize(value) for value in svg["editable_text_strings"] if normalize(value)]
+                    missing = [value for value in expected if value not in normalized_pdf]
+                    matched = len(expected) - len(missing)
+                    pdf_inspection["text_layer_comparison"] = {
+                        "status": "checked", "method": "normalized SVG text/tspan strings versus PyMuPDF extracted page text",
+                        "svg_string_count": len(expected), "matched_string_count": matched,
+                        "coverage": matched / len(expected) if expected else None,
+                        "missing_strings": missing[:30],
+                        "scope": "Text-layer presence check only. Partial extraction can reflect line breaks, ToUnicode/CID mappings, or glyph substitution; inspect the real preview. Extracted page text is not retained in this audit."
+                    }
                 exports["pdf"]["status"] = "rendered_and_checked"
             except (OSError, ExportError) as exc:
                 exports["pdf"]["status"] = "failed"
@@ -789,6 +931,16 @@ def export_command(args: argparse.Namespace) -> int:
                 color_ok = False
             add_check(audit, "png_color_mode", "passed" if color_ok else "failed", png["color_mode"], args.require_color,
                       audit["requirements"]["color_source"], "PNG has no standard CMYK mode; use a verified external prepress workflow for CMYK.")
+            pixels = png.get("pixel_audit", {})
+            if pixels.get("status") == "checked":
+                ink = pixels.get("ink_coverage")
+                add_check(audit, "png_nonblank_pixels", "passed" if ink is not None and ink > 0 else "failed",
+                          {"ink_coverage": ink, "ink_bbox_normalized": pixels.get("ink_bbox_normalized"),
+                           "distinct_sampled_rgb_colors_capped": pixels.get("distinct_sampled_rgb_colors_capped")},
+                          "decoded preview must contain non-background ink", "runtime real-preview policy",
+                          pixels.get("scope", "Nonblank pixel observation only."))
+            else:
+                audit["png_pixel_audit_note"] = pixels
         if exports["pdf"]["status"] == "rendered_and_checked":
             pdf = exports["pdf"]["inspection"]
             sizes = pdf.get("pymupdf_page_sizes_mm") or pdf["media_boxes_mm"]
@@ -806,6 +958,15 @@ def export_command(args: argparse.Namespace) -> int:
             add_check(audit, "pdf_single_page", "passed" if page_count == 1 else ("not_checked" if page_count is None else "failed"),
                       page_count, 1, "runtime single-page graphical abstract contract",
                       "A graphical abstract is one page; multi-page PDF is not accepted as a single-page deliverable. Count method: " + page_count_method + ".")
+            text_layer = pdf.get("text_layer_comparison")
+            if isinstance(text_layer, dict) and text_layer.get("status") == "checked":
+                coverage = text_layer.get("coverage")
+                text_status = "failed" if text_layer.get("svg_string_count", 0) > 0 and coverage == 0 else "passed"
+                add_check(audit, "pdf_native_text_layer", text_status,
+                          {"coverage": coverage, "matched": text_layer.get("matched_string_count"),
+                           "total": text_layer.get("svg_string_count"), "missing_strings": text_layer.get("missing_strings")},
+                          "PDF must expose at least one source-SVG label as extractable native text; zero coverage indicates rasterized or missing labels",
+                          "runtime editable/native export policy", text_layer.get("scope", "Best-effort text extraction only."))
             fonts = pdf["fonts"]
             if fonts["status"] == "checked":
                 font_status = "passed" if fonts["all_embedded"] else "failed"

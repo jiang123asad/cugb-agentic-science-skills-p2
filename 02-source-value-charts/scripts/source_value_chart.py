@@ -16,6 +16,7 @@ import json
 import math
 import os
 import platform
+import posixpath
 import re
 import shutil
 import struct
@@ -23,14 +24,17 @@ import subprocess
 import sys
 import unicodedata
 import xml.etree.ElementTree as ET
+import zipfile
+import zlib
 from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape, quoteattr
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]*$")
 COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
+CELL_RE = re.compile(r"^([A-Za-z]+)([1-9][0-9]*)$")
 MISSING = object()
 
 
@@ -816,6 +820,7 @@ def render(spec_path: Path, spec: dict[str, Any], panels: list[dict[str, Any]],
     error_width = pt(dec(style.get("error_bar_width_pt", "0.8"), "style.error_bar_width_pt", positive=True))
     marker_size = pt(dec(style.get("marker_size_pt", 4), "style.marker_size_pt", positive=True))
     minimum_line = pt(dec(style.get("minimum_line_width_pt", "0.5"), "style.minimum_line_width_pt", positive=True))
+    minimum_font = pt(dec(style.get("minimum_font_size_pt", 6), "style.minimum_font_size_pt", nonnegative=True))
     if min(line_width, axis_width, error_width) < minimum_line:
         fail("style: line/axis/error widths must meet style.minimum_line_width_pt")
     grid_color = color(style.get("grid_color", "#D9D9D9"), "style.grid_color")
@@ -871,7 +876,8 @@ def render(spec_path: Path, spec: dict[str, Any], panels: list[dict[str, Any]],
     export_meta = {"width_px": width, "height_px": height, "dpi": dpi, "font": font,
                    "background": "transparent" if transparent else background_color,
                    "physical_width_in": width / Decimal(96), "physical_height_in": height / Decimal(96),
-                   "minimum_line_width_px": minimum_line}
+                   "minimum_line_width_px": minimum_line,
+                   "minimum_font_size_px": minimum_font}
 
     for panel_index, panel in enumerate(panels):
         col, row_index = panel_index % columns, panel_index // columns
@@ -1138,6 +1144,112 @@ def validate_svg(svg_text: str, expected_width: Decimal, expected_height: Decima
     ]
 
 
+def relative_luminance(hex_color: str) -> float:
+    channels = [int(hex_color[index:index + 2], 16) / 255 for index in (1, 3, 5)]
+    linear = [value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4 for value in channels]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def contrast_ratio(first: str, second: str) -> float:
+    high, low = sorted((relative_luminance(first), relative_luminance(second)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def legibility_audit(svg_text: str, meta: dict[str, Any], ledger: dict[str, Any]) -> dict[str, Any]:
+    """Conservative geometry/contrast screen; a warning is not a visual verdict.
+
+    Restored from the public reference design audit and adapted to this SVG.
+    Estimated text boxes use the same deterministic width model as the layout.
+    """
+    root = ET.fromstring(svg_text)
+    ns = "{http://www.w3.org/2000/svg}"
+    width, height = meta["width_px"], meta["height_px"]
+    minimum_font = meta.get("minimum_font_size_px", Decimal(0))
+    issues: list[dict[str, Any]] = []
+
+    def add(code: str, message: str) -> None:
+        issues.append({"code": code, "message": message})
+
+    boxes: dict[str, list[dict[str, Any]]] = {}
+    for element in root.iter(ns + "text"):
+        content = "".join(element.itertext())
+        if not content:
+            continue
+        element_id = element.attrib.get("id", "")
+        try:
+            x = Decimal(element.attrib.get("x", "0"))
+            y = Decimal(element.attrib.get("y", "0"))
+            size = Decimal(element.attrib.get("font-size", "0"))
+        except InvalidOperation:
+            add("invalid_text_geometry", f"{element_id}: non-numeric text geometry")
+            continue
+        if size < minimum_font:
+            add("minimum_font", f"{element_id}: font {svgnum(size)}px is below the declared minimum {svgnum(minimum_font)}px; increase style sizes for final-size legibility")
+        text_w = text_width(content, size)
+        anchor = element.attrib.get("text-anchor", "start")
+        left = x - text_w / 2 if anchor == "middle" else x - text_w if anchor == "end" else x
+        transform = element.attrib.get("transform", "")
+        rotated = "rotate(" in transform
+        if rotated:
+            # Rotated labels use a bounding box with swapped extents.
+            left, right = x - size, x + size * Decimal("0.25")
+            top, bottom = y - text_w / 2, y + text_w / 2
+        else:
+            right = left + text_w
+            top, bottom = y - size, y + size * Decimal("0.25")
+        if left < Decimal("-0.5") or top < Decimal("-0.5") or right > width + Decimal("0.5") or bottom > height + Decimal("0.5"):
+            add("text_overflow", f"{element_id}: estimated box for {content!r} extends beyond the canvas; enlarge the canvas/margins or shorten the sourced label only with a logged edit")
+        group = "other"
+        panel_match = re.match(r"^(panel-\d+)", element_id)
+        panel = panel_match.group(1) if panel_match else "figure"
+        if "-x-tick-" in element_id:
+            group = "x-tick"
+        elif "-y-tick-" in element_id:
+            group = "y-tick"
+        elif "-legend-label-" in element_id:
+            group = "legend"
+        elif element_id.endswith(("-title", "-label")) and element_id.startswith("panel-"):
+            group = "legend"  # Panel titles/labels share the legend band.
+        if group != "other":
+            boxes.setdefault(f"{panel}|{group}", []).append({
+                "id": element_id, "left": left, "right": right, "top": top, "bottom": bottom,
+                "content": content, "rotated": rotated})
+
+    collisions = 0
+    for group, items in sorted(boxes.items()):
+        if group.endswith("|x-tick") and any(item["rotated"] for item in items):
+            continue  # Rotated tick collision estimates are not reliable; inspect visually.
+        ordered = sorted(items, key=lambda item: (item["left"], item["id"]))
+        for index, first in enumerate(ordered):
+            for second in ordered[index + 1:]:
+                overlap_x = min(first["right"], second["right"]) - max(first["left"], second["left"])
+                overlap_y = min(first["bottom"], second["bottom"]) - max(first["top"], second["top"])
+                if overlap_x > Decimal("0.5") and overlap_y > Decimal("0.5"):
+                    collisions += 1
+                    if collisions <= 40:
+                        add("text_collision", f"{group}: {first['content']!r} and {second['content']!r} estimated boxes overlap; adjust ticks, rotation, padding, or canvas")
+
+    background = meta["background"] if meta["background"] != "transparent" else "#FFFFFF"
+    if meta["background"] == "transparent":
+        add("transparent_background_contrast", "Contrast was estimated against white because the background is transparent; verify on the actual destination background")
+    for series in ledger.get("series", []):
+        series_color = series.get("color")
+        if isinstance(series_color, str) and COLOR_RE.fullmatch(series_color):
+            ratio = contrast_ratio(series_color, background)
+            if ratio < 3.0:
+                add("series_contrast", f"{series.get('panel_id')}/{series.get('series_id')}: {series_color} on {background} has contrast {ratio:.2f}:1 (<3:1); choose a sourced/approved darker color or add non-color cues")
+    return {
+        "check": "legibility_geometry_and_contrast",
+        "status": "warning" if issues else "pass",
+        "issue_counts": {code: sum(1 for issue in issues if issue["code"] == code) for code in sorted({issue["code"] for issue in issues})},
+        "issues": issues[:80],
+        "issues_truncated": max(0, len(issues) - 80),
+        "detail": ("Deterministic estimated text boxes, tick/legend collision screen, minimum font size, and "
+                   "series/background contrast. Estimates are not renderer glyph metrics; open the previews "
+                   "and inspect CJK/special glyphs, clipping, and actual overlap."),
+    }
+
+
 def validate_ledger(ledger: dict[str, Any]) -> dict[str, Any]:
     required = ("role", "file", "sheet", "table", "row", "column", "cell", "raw", "value", "missing")
     seen: set[str] = set()
@@ -1242,25 +1354,50 @@ def inspect_export(fmt: str, path: Path, meta: dict[str, Any]) -> dict[str, Any]
         expected_h = int((meta["physical_height_in"] * meta["dpi"]).to_integral_value())
         dimension_ok = abs(width - expected_w) <= 1 and abs(height - expected_h) <= 1
         dpi_check: dict[str, Any] = {"status": "unknown", "detail": "no pHYs metadata; pixel dimensions still checked"}
+        structure_errors: list[str] = []
+        chunks: list[bytes] = []
         offset = 8
-        while offset + 12 <= len(data):
+        saw_end = False
+        while offset < len(data):
+            if offset + 12 > len(data):
+                structure_errors.append("truncated PNG chunk header")
+                break
             chunk_length = struct.unpack(">I", data[offset:offset+4])[0]
             chunk_type = data[offset+4:offset+8]
-            if chunk_type == b"pHYs" and chunk_length == 9 and offset + 21 <= len(data):
-                x_ppu, y_ppu, unit = struct.unpack(">IIB", data[offset+8:offset+17])
+            end = offset + 12 + chunk_length
+            if end > len(data):
+                structure_errors.append(f"truncated PNG {chunk_type!r} chunk")
+                break
+            payload = data[offset+8:offset+8+chunk_length]
+            expected_crc = struct.unpack(">I", data[offset+8+chunk_length:end])[0]
+            actual_crc = zlib.crc32(chunk_type + payload) & 0xFFFFFFFF
+            if expected_crc != actual_crc:
+                structure_errors.append(f"PNG CRC mismatch in {chunk_type!r}")
+            chunks.append(chunk_type)
+            if chunk_type == b"pHYs" and chunk_length == 9:
+                x_ppu, y_ppu, unit = struct.unpack(">IIB", payload)
                 expected_ppu = int((Decimal(meta["dpi"]) / Decimal("0.0254")).to_integral_value())
                 dpi_check = {"status": "pass" if unit == 1 and abs(x_ppu-expected_ppu) <= 2 and abs(y_ppu-expected_ppu) <= 2 else "fail",
                              "x_pixels_per_unit": x_ppu, "y_pixels_per_unit": y_ppu, "unit": unit,
                              "expected_pixels_per_metre": expected_ppu}
+            offset = end
+            if chunk_type == b"IEND":
+                if chunk_length != 0 or end != len(data):
+                    structure_errors.append("invalid PNG IEND or trailing bytes")
+                saw_end = True
                 break
-            if chunk_length < 0 or offset + 12 + chunk_length > len(data):
-                break
-            offset += 12 + chunk_length
-        return {"status": "pass" if dimension_ok and dpi_check["status"] != "fail" else "fail",
+        if not chunks or chunks[0] != b"IHDR":
+            structure_errors.append("PNG IHDR must be first")
+        if b"IDAT" not in chunks or not saw_end:
+            structure_errors.append("PNG requires IDAT and a terminating IEND")
+        return {"status": "pass" if dimension_ok and dpi_check["status"] != "fail" and not structure_errors else "fail",
                 "width_px": width, "height_px": height,
                 "expected_width_px": expected_w, "expected_height_px": expected_h,
                 "dpi_metadata": dpi_check,
-                "detail": "PNG dimensions checked against physical canvas and requested DPI; appearance still requires inspection"}
+                "png_structure": {"status": "pass" if not structure_errors else "fail",
+                                  "chunk_count": len(chunks), "crc": "pass" if not any("CRC" in item for item in structure_errors) else "fail",
+                                  "errors": structure_errors},
+                "detail": "PNG dimensions, chunk boundaries, CRCs, IDAT/IEND, and pHYs checked; appearance still requires inspection"}
     if fmt == "pdf":
         if not data.startswith(b"%PDF-") or b"%%EOF" not in data[-1024:]:
             return {"status": "fail", "detail": "missing PDF header or EOF"}
@@ -1339,6 +1476,402 @@ def copy_reproduction_inputs(spec: dict[str, Any], panels: list[dict[str, Any]],
     return reproduction, source_records
 
 
+# ---------------------------------------------------------------------------
+# Source rereading, bidirectional cell/mark indexes, and reverse lookup.
+# These restore the proven source-audit behavior of the public reference
+# implementation, adapted to this Skill's ledger and locator conventions.
+# ---------------------------------------------------------------------------
+
+
+def xml_localname(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def cell_parts(cell: Any) -> tuple[str, int] | None:
+    if not isinstance(cell, str):
+        return None
+    match = CELL_RE.fullmatch(cell.strip())
+    if not match:
+        return None
+    return match.group(1).upper(), int(match.group(2))
+
+
+class CellRereader:
+    """Reread raw literals from actual CSV/XLSX/JSON files, without plotting."""
+
+    def __init__(self) -> None:
+        self._csv: dict[Path, list[list[str]]] = {}
+        self._json: dict[Path, Any] = {}
+        self._xlsx: dict[tuple[Path, str | None], dict[str, str]] = {}
+
+    def raw_at(self, path: Path, sheet: str | None, cell: Any) -> tuple[str, Any]:
+        if not path.is_file():
+            return "source_missing", None
+        suffix = path.suffix.lower()
+        try:
+            if suffix == ".csv":
+                return self._csv_raw(path, cell)
+            if suffix == ".xlsx":
+                return self._xlsx_raw(path, sheet, cell)
+            if suffix == ".json":
+                return self._json_raw(path, cell)
+        except (OSError, UnicodeError, csv.Error, zipfile.BadZipFile, KeyError,
+                ET.ParseError, ValueError) as exc:
+            return "unreadable", str(exc)
+        return "unsupported_format", f"cannot reread {suffix or 'extensionless'} sources; extract to CSV/JSON or declare a CSV/XLSX original"
+
+    def _csv_raw(self, path: Path, cell: Any) -> tuple[str, Any]:
+        parts = cell_parts(cell)
+        if parts is None:
+            return "invalid_locator", f"expected A1-style CSV cell, got {cell!r}"
+        letters, row_number = parts
+        if path not in self._csv:
+            text = path.read_bytes().decode("utf-8-sig")
+            self._csv[path] = list(csv.reader(io.StringIO(text, newline="")))
+        records = self._csv[path]
+        if row_number > len(records):
+            return "not_found", f"CSV logical record {row_number} is absent ({len(records)} records)"
+        record = records[row_number - 1]
+        index = column_number(letters) - 1
+        # A short record means a genuinely blank trailing cell, not a new value.
+        return "found", record[index] if index < len(record) else ""
+
+    def _json_raw(self, path: Path, cell: Any) -> tuple[str, Any]:
+        if not isinstance(cell, str) or not cell.startswith("/"):
+            return "invalid_locator", f"expected an RFC 6901 JSON pointer, got {cell!r}"
+        if path not in self._json:
+            self._json[path] = load_json_bytes(path.read_bytes(), str(path))
+        try:
+            value = resolve_pointer(self._json[path], cell)
+        except ChartError as exc:
+            return "not_found", str(exc)
+        if isinstance(value, (dict, list)):
+            return "unsupported_value", "JSON pointer selects a container, not a scalar cell"
+        return "found", "" if value is None else str(value)
+
+    def _xlsx_raw(self, path: Path, sheet: str | None, cell: Any) -> tuple[str, Any]:
+        parts = cell_parts(cell)
+        if parts is None:
+            return "invalid_locator", f"expected A1-style XLSX cell, got {cell!r}"
+        reference = f"{parts[0]}{parts[1]}"
+        key = (path, sheet)
+        if key not in self._xlsx:
+            self._xlsx[key] = self._read_xlsx(path, sheet)
+        # An absent cell address is an empty worksheet cell; comparing it with
+        # the frozen raw literal still detects wrong origin row/column offsets.
+        return "found", self._xlsx[key].get(reference, "")
+
+    @staticmethod
+    def _read_xlsx(path: Path, sheet: str | None) -> dict[str, str]:
+        with zipfile.ZipFile(path) as archive:
+            workbook = ET.fromstring(archive.read("xl/workbook.xml"))
+            relationships = ET.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
+            targets = {node.get("Id"): node.get("Target") for node in relationships
+                       if xml_localname(node.tag) == "Relationship"}
+            sheets = [node for node in workbook.iter() if xml_localname(node.tag) == "sheet"]
+            if not sheets:
+                raise ValueError("XLSX workbook has no sheets")
+            if sheet:
+                matches = [node for node in sheets if node.get("name") == sheet]
+                if len(matches) != 1:
+                    raise ValueError(f"XLSX sheet {sheet!r} is absent or duplicated")
+                selected = matches[0]
+            else:
+                if len(sheets) != 1:
+                    raise ValueError("multi-sheet XLSX requires an explicit sheet name in the locator")
+                selected = sheets[0]
+            rel_id = next((value for key, value in selected.attrib.items()
+                           if key.rsplit("}", 1)[-1] == "id"), None)
+            target = targets.get(rel_id)
+            if not target:
+                raise ValueError("XLSX sheet relationship is missing")
+            member = target.lstrip("/") if target.startswith("/") else posixpath.normpath(posixpath.join("xl", target))
+            worksheet = ET.fromstring(archive.read(member))
+            shared: list[str] = []
+            try:
+                shared_root = ET.fromstring(archive.read("xl/sharedStrings.xml"))
+                shared = ["".join(node.itertext()) for node in shared_root if xml_localname(node.tag) == "si"]
+            except KeyError:
+                pass
+        cells: dict[str, str] = {}
+        for node in worksheet.iter():
+            if xml_localname(node.tag) != "c":
+                continue
+            reference = node.get("r", "")
+            if not CELL_RE.fullmatch(reference):
+                continue
+            kind = node.get("t", "n")
+            value_node = next((child for child in node if xml_localname(child.tag) == "v"), None)
+            inline_node = next((child for child in node if xml_localname(child.tag) == "is"), None)
+            if kind == "inlineStr":
+                raw = "" if inline_node is None else "".join(inline_node.itertext())
+            elif value_node is None or value_node.text is None:
+                raw = ""
+            elif kind == "s":
+                raw = shared[int(value_node.text)]
+            else:
+                # Stored numeric/boolean/error/formula cached text only. Excel
+                # display formats (dates, percent, decimals) are NOT guessed.
+                raw = value_node.text
+            cells[reference.upper()] = raw
+        return cells
+
+
+def locator_key(locator: dict[str, Any]) -> str:
+    return f"{locator.get('file')}|{locator.get('sheet') or '-'}|{locator.get('cell')}"
+
+
+def build_ledger_indexes(ledger: dict[str, Any]) -> None:
+    """Generate both directions from the same locators; never curate by hand."""
+    cell_to_marks: dict[str, list[str]] = {}
+    mark_to_cells: dict[str, list[str]] = {}
+    for mark in ledger["marks"]:
+        keys = sorted({locator_key(loc) for loc in mark.get("sources", [])})
+        mark_to_cells[mark["mark_id"]] = keys
+        for key in keys:
+            cell_to_marks.setdefault(key, []).append(mark["mark_id"])
+    cell_to_omissions: dict[str, list[str]] = {}
+    for index, omission in enumerate(ledger["omissions"], start=1):
+        omission_id = f"omission-{index:04d}"
+        omission["omission_id"] = omission_id
+        for key in sorted({locator_key(loc) for loc in omission.get("sources", [])}):
+            cell_to_omissions.setdefault(key, []).append(omission_id)
+    ledger["cell_to_marks"] = {key: sorted(value) for key, value in sorted(cell_to_marks.items())}
+    ledger["mark_to_cells"] = {key: value for key, value in sorted(mark_to_cells.items())}
+    ledger["cell_to_omissions"] = {key: sorted(value) for key, value in sorted(cell_to_omissions.items())}
+    ledger["index_convention"] = ("Keys are file|sheet-or--|cell. cell_to_marks and mark_to_cells are regenerated "
+                                  "from mark sources; cell_to_omissions covers missing-value omissions. "
+                                  "Use --command lookup --mark/--cell/--row for the reverse direction.")
+
+
+def _decimal_or_none(raw: Any) -> Decimal | None:
+    if not isinstance(raw, str) or raw.strip() == "":
+        return None
+    try:
+        value = Decimal(raw.strip())
+    except (InvalidOperation, ValueError):
+        return None
+    return value
+
+
+def audit_ledger(ledger: dict[str, Any], mapping_path: Path) -> dict[str, Any]:
+    """Reread every ledger locator from the real file and compare raw literals.
+
+    This catches stale sources, wrong origin row/column offsets, transcription
+    drift, and missing-vs-zero confusion. It never changes the source or ledger.
+    """
+    reader = CellRereader()
+    issues: list[dict[str, Any]] = []
+    truncated = 0
+    counts = {name: 0 for name in ("cells_checked", "exact", "decimal_equivalent", "missing_blank",
+                                   "missing_representation_differs", "mismatch", "not_found", "invalid_locator",
+                                   "source_missing", "unreadable", "unsupported", "zero_values", "nonfinite_literals")}
+    origin_stats = {"checked": 0, "bad": 0}
+
+    def add(severity: str, code: str, message: str, **extra: Any) -> None:
+        nonlocal truncated
+        if len(issues) < 200:
+            issues.append({"severity": severity, "code": code, "message": message, **extra})
+        else:
+            truncated += 1
+
+    expected_hashes: dict[str, str] = {}
+    for record in ledger.get("sources", []):
+        if isinstance(record.get("file"), str) and isinstance(record.get("sha256"), str):
+            expected_hashes[record["file"]] = record["sha256"]
+        origins = list(record.get("declared_origins", []))
+        if isinstance(record.get("declared_origin"), dict):
+            origins.append(record["declared_origin"])
+        for origin in origins:
+            if isinstance(origin.get("file"), str) and isinstance(origin.get("sha256"), str):
+                expected_hashes[origin["file"]] = origin["sha256"]
+
+    locators: list[tuple[str, dict[str, Any]]] = []
+    for mark in ledger.get("marks", []):
+        for locator in mark.get("sources", []):
+            locators.append((mark.get("mark_id", "<unknown>"), locator))
+    for omission in ledger.get("omissions", []):
+        for locator in omission.get("sources", []):
+            locators.append((omission.get("omission_id", "omission"), locator))
+    for series in ledger.get("series", []):
+        for locator in series.get("category_sources", []):
+            locators.append((series.get("series_id", "<series>"), locator))
+
+    touched: dict[str, dict[str, Any]] = {}
+
+    def verify(owner: str, locator: dict[str, Any], path_text: Any, cell: Any, sheet: Any, kind: str) -> None:
+        if not isinstance(path_text, str) or not path_text:
+            add("error", "invalid_locator", f"{owner}: locator has no file path")
+            counts["invalid_locator"] += 1
+            return
+        path = Path(path_text)
+        record = touched.setdefault(path_text, {"file": path_text, "state": "unchecked", "cells": 0})
+        status, actual = reader.raw_at(path, sheet if isinstance(sheet, str) else None, cell)
+        counts["cells_checked"] += 1
+        is_origin = kind == "source" and bool(locator.get("extracted_file"))
+        if is_origin:
+            origin_stats["checked"] += 1
+        record["cells"] += 1
+        expected_raw = locator.get("raw")
+        expected_text = "" if expected_raw is None else str(expected_raw)
+        where = f"{owner}: {path_text} {sheet or ''} {cell}"
+        if status != "found":
+            counts[status if status in counts else "unsupported"] += 1
+            if is_origin:
+                origin_stats["bad"] += 1
+            record["state"] = status
+            severity = "error"
+            add(severity, status, f"{where}: {actual}", expected_raw=expected_raw)
+            return
+        actual_text = "" if actual is None else str(actual)
+        record["state"] = "read"
+        actual_number = _decimal_or_none(actual_text)
+        expected_number = _decimal_or_none(expected_text)
+        if actual_number is not None:
+            if not actual_number.is_finite():
+                counts["nonfinite_literals"] += 1
+                add("error", "nonfinite_source_literal", f"{where}: non-finite literal {actual_text!r} must not be plotted")
+            elif actual_number == 0:
+                counts["zero_values"] += 1
+        if actual_text == expected_text:
+            counts["exact"] += 1
+            if expected_text == "" and locator.get("missing"):
+                counts["missing_blank"] += 1
+            return
+        if expected_text == "" and actual_text == "":
+            counts["exact"] += 1
+            return
+        if actual_number is not None and expected_number is not None and actual_number == expected_number:
+            # Stored precision may legitimately differ between an XLSX original
+            # and a position-preserving CSV extraction (1.5 vs 1.50). The typed
+            # value is identical; the differing literal is disclosed, not hidden.
+            counts["decimal_equivalent"] += 1
+            return
+        if locator.get("missing") and (expected_text == "" or actual_text == ""):
+            counts["missing_representation_differs"] += 1
+            add("warning", "missing_representation_differs",
+                f"{where}: frozen missing token {expected_raw!r} differs from source literal {actual_text!r}; verify the missing convention")
+            return
+        counts["mismatch"] += 1
+        if is_origin:
+            origin_stats["bad"] += 1
+        add("error", "raw_literal_mismatch",
+            f"{where}: frozen raw {expected_raw!r} != actual source literal {actual_text!r}",
+            frozen_raw=expected_raw, actual_raw=actual_text, role=locator.get("role"), kind=kind)
+
+    for owner, locator in locators:
+        if locator.get("table") == "JSON spec":
+            continue  # Spec-authored labels are not table cells; review them in the spec.
+        verify(owner, locator, locator.get("file"), locator.get("cell"), locator.get("sheet"), "source")
+        if locator.get("extracted_file"):
+            verify(owner, locator, locator.get("extracted_file"), locator.get("extracted_cell"), None, "extraction")
+
+    for path_text, record in touched.items():
+        path = Path(path_text)
+        if record["state"] == "source_missing" or not path.is_file():
+            record["hash_state"] = "unavailable"
+            continue
+        digest = sha256_file(path)
+        record["actual_sha256"] = digest
+        expected = expected_hashes.get(path_text)
+        record["expected_sha256"] = expected
+        if expected is None:
+            record["hash_state"] = "not_recorded"
+            add("warning", "source_hash_not_recorded", f"{path_text}: no frozen SHA-256 in ledger sources")
+        elif expected != digest:
+            record["hash_state"] = "changed"
+            add("error", "source_hash_changed", f"{path_text}: actual SHA-256 differs from the frozen ledger record; regenerate instead of reusing a stale mapping")
+        else:
+            record["hash_state"] = "match"
+
+    if origin_stats["checked"] >= 4 and origin_stats["bad"] * 2 > origin_stats["checked"]:
+        add("error", "origin_offset_suspected",
+            "Most reread original-source cells disagree with the ledger. Verify data.origin header_row/first_column/sheet and row order; remove origin if the extraction is not position-preserving.")
+    errors = sum(1 for issue in issues if issue["severity"] == "error")
+    warnings_count = sum(1 for issue in issues if issue["severity"] == "warning")
+    return {
+        "audit_schema": "source-value-chart-source-audit-1.0",
+        "tool_version": VERSION,
+        "mapping_file": str(mapping_path),
+        "mapping_sha256": sha256_file(mapping_path),
+        "status": "fail" if errors else "pass_with_warnings" if warnings_count else "pass",
+        "counts": counts,
+        "declared_origin_cells": origin_stats,
+        "issue_counts": {"error": errors, "warning": warnings_count, "truncated": truncated},
+        "issues": issues,
+        "sources": [touched[key] for key in sorted(touched)],
+        "limits": ("Exact reread of stored CSV/XLSX/JSON literals plus frozen hashes. XLSX display number formats, "
+                   "dates, formulas without cached values, and scientific/statistical meaning are not inferred; "
+                   "visual and scientific review remain required."),
+    }
+
+
+def lookup_ledger(ledger: dict[str, Any], mark: str | None = None, cell: str | None = None,
+                  row: str | None = None, source_file: str | None = None) -> dict[str, Any]:
+    """Trace a mark, cell, or source row back to exact locators and raw values."""
+    if not ledger.get("cell_to_marks") and not ledger.get("mark_to_cells"):
+        build_ledger_indexes(ledger)
+    entries: dict[str, dict[str, Any]] = {}
+    for item in ledger.get("marks", []):
+        entries[item["mark_id"]] = item
+    for item in ledger.get("omissions", []):
+        entries[item.get("omission_id", "omission")] = item
+
+    def include(entry_id: str) -> bool:
+        if entry_id not in entries:
+            return False
+        if source_file and not any(loc.get("file") == source_file for loc in entries[entry_id].get("sources", [])):
+            return False
+        return True
+
+    selected: set[str] = set()
+    if mark is not None:
+        selected = {mark} if include(mark) else set()
+    elif cell is not None:
+        wanted = cell.strip()
+        for key, ids in ledger.get("cell_to_marks", {}).items():
+            key_cell = key.rsplit("|", 1)[-1]
+            if key == wanted or key_cell.upper() == wanted.upper():
+                selected.update(item for item in ids if include(item))
+        for key, ids in ledger.get("cell_to_omissions", {}).items():
+            key_cell = key.rsplit("|", 1)[-1]
+            if key == wanted or key_cell.upper() == wanted.upper():
+                selected.update(item for item in ids if include(item))
+    elif row is not None:
+        try:
+            wanted_row = int(row)
+        except (TypeError, ValueError):
+            fail(f"--row must be a one-based integer source row, got {row!r}")
+        for entry_id, entry in entries.items():
+            # load_json_bytes preserves numeric lexemes as strings, so compare
+            # both the typed row and its canonical text form.
+            if any(loc.get("row") == wanted_row or str(loc.get("row")) == str(wanted_row)
+                   for loc in entry.get("sources", [])) and include(entry_id):
+                selected.add(entry_id)
+    else:
+        fail("lookup requires exactly one of --mark, --cell, or --row")
+    results = []
+    for entry_id in sorted(selected):
+        entry = entries[entry_id]
+        results.append({
+            "entry_id": entry_id,
+            "status": entry.get("status"),
+            "mark_type": entry.get("mark_type", "omission"),
+            "panel_id": entry.get("panel_id"),
+            "series_id": entry.get("series_id"),
+            "geometry": entry.get("geometry"),
+            "sources": entry.get("sources", []),
+        })
+    return {
+        "lookup_schema": "source-value-chart-reverse-lookup-1.0",
+        "tool_version": VERSION,
+        "status": "pass" if results else "not_found",
+        "query": {"mark": mark, "cell": cell, "row": row, "file": source_file},
+        "matches": results,
+        "note": "Reverse links come from the same ledger locators as the forward indexes; verify source hashes before scientific use.",
+    }
+
+
 def generate(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
     spec_path = Path(args.spec).expanduser().resolve()
     output = Path(args.output).expanduser().resolve()
@@ -1359,17 +1892,38 @@ def generate(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
     panels = build_panels(spec, spec_path, sources, warnings)
     svg_text, ledger, meta = render(spec_path, spec, panels, warnings)
     checks = validate_svg(svg_text, meta["width_px"], meta["height_px"])
+    # Re-render the same immutable inputs independently and compare bytes and
+    # mark geometry. A mismatch is an internal defect, never a silent output.
+    repeat_svg, repeat_ledger, _ = render(spec_path, spec, panels, [])
+    repeat_geometry = [(mark["mark_id"], mark["geometry"]) for mark in repeat_ledger["marks"]]
+    first_geometry = [(mark["mark_id"], mark["geometry"]) for mark in ledger["marks"]]
+    deterministic = repeat_svg == svg_text and repeat_geometry == first_geometry
+    checks.append({"check": "deterministic_rerender", "status": "pass" if deterministic else "fail",
+                   "detail": "Second independent render of the same spec/sources compared byte-for-byte, including every mark ID and geometry"})
+    if not deterministic:
+        fail("internal determinism check failed: repeated render differs; do not deliver this output")
     ledger_check = validate_ledger(ledger)
     if ledger_check["status"] != "pass":
         fail(f"internal mapping validation failed: {ledger_check['problems']}")
     checks.append(ledger_check)
+    legibility = legibility_audit(svg_text, meta, ledger)
+    checks.append(legibility)
+    for issue in legibility["issues"][:40]:
+        warnings.append(f"legibility/{issue['code']}: {issue['message']}")
+    if legibility["issues_truncated"]:
+        warnings.append(f"legibility: {legibility['issues_truncated']} further estimated-layout issue(s) recorded in run.json checks")
     svg_path = output / "chart.svg"
     svg_path.write_text(svg_text, encoding="utf-8", newline="\n")
     reproduction, source_records = copy_reproduction_inputs(spec, panels, output, spec_path)
     write_json(output / "reproduce.json", reproduction)
     ledger["sources"] = source_records
     ledger["warnings"] = warnings
+    build_ledger_indexes(ledger)
     write_json(output / "mapping.json", ledger)
+    source_audit = None
+    if args.self_audit:
+        source_audit = audit_ledger(ledger, output / "mapping.json")
+        write_json(output / "source_audit.json", source_audit)
 
     requested = args.export
     tool, executable = select_exporter(args.exporter)
@@ -1406,13 +1960,24 @@ def generate(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         path = output / name
         artifacts.append({"path": str(path), "kind": kind, "status": "written",
                           "sha256": sha256_file(path), "bytes": path.stat().st_size})
+    if source_audit is not None:
+        audit_path = output / "source_audit.json"
+        artifacts.append({"path": str(audit_path), "kind": "source_reread_audit", "status": "written",
+                          "sha256": sha256_file(audit_path), "bytes": audit_path.stat().st_size})
+        checks.append({"check": "source_reread_audit", "status": source_audit["status"],
+                       "counts": source_audit["counts"], "issue_counts": source_audit["issue_counts"],
+                       "report": str(audit_path),
+                       "detail": "Independent reread of ledger locators from actual CSV/XLSX/JSON files; fail blocks complete status"})
+        if source_audit["status"] == "fail":
+            warnings.append("source_reread_audit failed; inspect source_audit.json, correct provenance, and regenerate a new version")
     for export in exports:
         if export["status"] == "exported":
             artifacts.append({"path": export["path"], "kind": f'{export["format"]}_preview', "status": "written",
                               "sha256": export["sha256"], "bytes": export["bytes"]})
     font_check = detect_font(meta["font"])
     export_incomplete = any(e["status"] != "exported" for e in exports)
-    status = "partial" if export_incomplete else "complete"
+    audit_failed = bool(source_audit and source_audit["status"] == "fail")
+    status = "partial" if export_incomplete or audit_failed else "complete"
     checks.extend([
         {"check": "all_drawn_marks_have_source_locators", "status": "pass",
          "drawn_marks": len(ledger["marks"]), "omissions": len(ledger["omissions"])},
@@ -1441,20 +2006,76 @@ def generate(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
                      "source_sha256": [s["sha256"] for s in source_records],
                      "detail": "Generated a new version without modifying source files or prior chart versions."}],
         "limitations": [] if requested else ["PNG/PDF previews were not requested; only native SVG and reproducible source mapping were generated."],
+        "source_audit": ({"report": str(output / "source_audit.json"), "status": source_audit["status"],
+                          "counts": source_audit["counts"], "issue_counts": source_audit["issue_counts"]}
+                         if source_audit is not None else
+                         {"status": "not_requested", "detail": "Run --command audit --mapping <mapping.json> or regenerate with --self-audit for an independent source reread"}),
     }
+    if audit_failed:
+        run["uncertainty"].append("Independent source reread reported errors; see source_audit.json. This version remains partial.")
     write_json(output / "run.json", run)
-    return run, 4 if export_incomplete else 0
+    return run, 5 if audit_failed else 4 if export_incomplete else 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--spec", required=True, help="Explicit path to chart JSON spec")
-    parser.add_argument("--output", required=True, help="New or empty versioned output directory")
+    parser.add_argument("--command", choices=("generate", "audit", "lookup"), default="generate",
+                        help="generate a chart version (default), independently reread a mapping ledger, or reverse-lookup cells/marks")
+    parser.add_argument("--spec", help="Explicit path to chart JSON spec (generate)")
+    parser.add_argument("--output", help="New or empty versioned output directory (generate)")
+    parser.add_argument("--mapping", help="Existing mapping.json (audit/lookup)")
+    parser.add_argument("--report", help="Write the audit/lookup JSON report to this new path")
+    parser.add_argument("--mark", help="lookup: exact mark_id or omission_id")
+    parser.add_argument("--cell", help="lookup: A1 cell (for example C9) or full file|sheet|cell index key; JSON pointers also accepted")
+    parser.add_argument("--row", help="lookup: one-based source row number")
+    parser.add_argument("--file", help="lookup: restrict matches to this exact source file path")
+    parser.add_argument("--self-audit", action="store_true",
+                        help="generate: independently reread all ledger cells, write source_audit.json, and exit 5 on source errors")
     parser.add_argument("--export", nargs="+", choices=("png", "pdf"), default=["png", "pdf"],
                         help="Previews to request (default: png pdf); use --exporter none to opt out")
     parser.add_argument("--exporter", choices=("auto", "inkscape", "rsvg-convert", "cairosvg", "pymupdf", "none"), default="auto")
     parser.add_argument("--export-timeout", type=int, default=60, help="Per-export timeout in seconds")
     args = parser.parse_args()
+
+    if args.command in ("audit", "lookup"):
+        try:
+            if not args.mapping:
+                fail(f"--command {args.command} requires --mapping <mapping.json>")
+            mapping_path = Path(args.mapping).expanduser().resolve()
+            if not mapping_path.is_file():
+                raise MissingSource(f"mapping ledger is missing: {mapping_path}")
+            ledger = load_json_bytes(mapping_path.read_bytes(), str(mapping_path))
+            if not isinstance(ledger, dict) or "marks" not in ledger:
+                fail("mapping ledger root must be an object with marks")
+            if args.command == "audit":
+                report = audit_ledger(ledger, mapping_path)
+                code = 0
+                if report["status"] == "fail":
+                    codes = {issue["code"] for issue in report["issues"] if issue["severity"] == "error"}
+                    code = 3 if codes & {"source_missing", "unreadable"} else 2
+            else:
+                selected = [name for name in ("mark", "cell", "row") if getattr(args, name) is not None]
+                if len(selected) != 1:
+                    fail("lookup requires exactly one of --mark, --cell, or --row")
+                report = lookup_ledger(ledger, mark=args.mark, cell=args.cell, row=args.row, source_file=args.file)
+                code = 0 if report["status"] == "pass" else 2
+            if args.report:
+                report_path = Path(args.report).expanduser().resolve()
+                if report_path.exists():
+                    fail(f"refusing to overwrite an existing report; choose a new path: {report_path}")
+                write_json(report_path, report)
+            print(json.dumps(report, ensure_ascii=False))
+            return code
+        except ChartError as exc:
+            print(f"ERROR [{exc.kind}]: {exc}", file=sys.stderr)
+            return exc.code
+        except (OSError, ValueError) as exc:
+            print(f"ERROR [invalid_input]: {exc}", file=sys.stderr)
+            return 2
+
+    if not args.spec or not args.output:
+        print("ERROR [invalid_input]: generate requires --spec and --output", file=sys.stderr)
+        return 2
     if args.exporter == "none":
         args.export = []
     output = Path(args.output).expanduser().resolve()

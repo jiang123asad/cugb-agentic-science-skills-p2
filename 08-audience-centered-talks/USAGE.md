@@ -84,7 +84,7 @@ Do not silently shrink text to hide overflow. Shorten wording without changing m
 
 Layout controls:
 
-- `layout`: exact case-sensitive baseline layout name;
+- `layout`: exact case-sensitive baseline layout name **or** exact package partname such as `ppt/slideLayouts/slideLayout7.xml`; `inspect` reports both for every master;
 - `body_placeholder_idx`: actual placeholder index when automatic body selection is ambiguous;
 - `body_bounds_inches`: explicit `{x,y,width,height}` within the slide;
 - `visual.bounds_inches`: explicit image-plus-caption rectangle; the actual picture is centered with contain fit and no crop;
@@ -94,7 +94,7 @@ Layout controls:
 
 By default, the evidence band is placed immediately above the actual latent footer/date/slide-number placeholders. If body geometry was inherited, the builder materializes that geometry and shortens only body height enough to reserve the band. Explicit incompatible bounds produce warnings or errors; inspect the render. Original `ppt/slideMasters`, `ppt/slideLayouts`, and existing `ppt/theme` parts are hash-compared. An auxiliary notes-master theme may be added and is reported separately.
 
-Layout selection uses the baseline layouts exposed by `python-pptx`; arbitrary master switching, layout switching during replacement, and proprietary feature reconstruction are not implemented.
+Layout selection covers the layouts of **every** slide master, not just the first. When the same layout name occurs on multiple masters, validation emits `W_LAYOUT_AMBIGUOUS` and building with the bare name fails with `E_LAYOUT`; select the intended layout by its exact partname. The audit accepts either addressing form and records the resolved layout partname in the build operations. Arbitrary master switching, layout switching during replacement, and proprietary feature reconstruction are not implemented.
 
 ## 4. Official inputs, work area, and outputs
 
@@ -117,6 +117,7 @@ Use `/app/work` for inventories, extracted text, plans, validation reports, and 
 - `evidence-map-vN.json` and `qa-map-vN.json`;
 - `structural-audit-vN.json`;
 - `build-vN.json` and `render-vN.json` run records;
+- `page-review-vN.json`: the agent-authored ordered per-page observations/checks required for `complete`;
 - `render-vN/talk-vN.pdf` and `render-vN/slide-*.png`;
 - for adaptation, a byte-identical copy of the actual starting deck and its recorded operations.
 
@@ -181,7 +182,7 @@ Each `create`, `append`, or `replace` entry requires:
 - `slide_id`: stable `[A-Za-z][A-Za-z0-9_.-]*` identifier;
 - `stage` and `audience_purpose`;
 - `time_seconds`;
-- exactly one `claim: {text,strength,evidence_ids}`; claim text becomes the native title;
+- exactly one `claim: {text,strength,evidence_ids}`; claim text becomes the native title. Outside the `title` stage it must be a specific source-bounded assertion of at least eight characters — bare paper-section labels (`Methods`, `Results`, `Discussion`, `Conclusion`, …) and fragments are rejected with `E_ACTION_TITLE`;
 - `evidence`: local evidence objects;
 - `speaker_notes`: `audience_cue`, `talk_track`, `transition`, and `caveats`;
 - optional `bullets` (zero to six, levels 0–2), one source `visual`, and layout/font/bounds controls.
@@ -364,13 +365,39 @@ python3 "$SKILL/scripts/talk_pipeline.py" render \
 
 A PDF without all page PNGs is partial. Any renderer error/nonzero return, PDF/PPTX count mismatch, PNG/PPTX count mismatch, or missing render blocks `complete` even if some files exist.
 
+### Per-page review record
+
+After opening every final PNG and rechecking it against the original sources, write `page-review-vN.json` yourself:
+
+```json
+{
+  "slides": [
+    {
+      "slide": 1,
+      "status": "pass",
+      "observations": "Page-specific facts actually seen: title, claim/citation identity, figure aspect, footer, fonts, clipping.",
+      "checks": {
+        "audience_time": "pass",
+        "claims_sources": "pass",
+        "notes": "pass",
+        "layout_text": "pass",
+        "images_fonts": "pass",
+        "export_consistency": "pass"
+      }
+    }
+  ]
+}
+```
+
+The record must contain exactly one ordered entry per final rendered slide. `status` is `pass`, `fail`, or `unknown`; every check is `pass`, `fail`, `unknown`, or `not_applicable`; `observations` must be page-specific, not a copied sentence. `audience_time` records that the page still serves the fixed audience and fits its planned (not measured) seconds; `claims_sources` records that the rendered claim, values/units, citation, and figure identity match the source. `finalize-result` revalidates the record against the render run's measured slide count: missing/duplicated pages, invalid values, `pass` with unresolved checks, and any non-`pass` page all block `complete`. The record and its path are stored under `result.review.page_reviews` / `page_review_record`.
+
 ### Finalize and check result
 
 ```bash
 python3 "$SKILL/scripts/talk_pipeline.py" finalize-result \
   --case /input/case.json --result /app/output/result.json \
   --run /app/output/build-v1.json --run /app/output/render-v1.json \
-  --status complete --reviewed \
+  --status complete --reviewed --page-review /app/output/page-review-v1.json \
   --review-note "Identify every final PNG and source-to-claim/Q&A review actually performed"
 
 python3 "$SKILL/scripts/talk_pipeline.py" check-result \
@@ -378,7 +405,7 @@ python3 "$SKILL/scripts/talk_pipeline.py" check-result \
   --output-root /app/output --report /app/output/result-check.json
 ```
 
-`finalize-result` accepts at most one final build run and one final render run. Use repeated `--note` and `--uncertainty` for actual change/limitation records. Never use `--reviewed` unless every final preview and the evidence/Q&A map were actually inspected.
+`finalize-result` accepts at most one final build run and one final render run. Use repeated `--note` and `--uncertainty` for actual change/limitation records. Never use `--reviewed` unless every final preview and the evidence/Q&A map were actually inspected. `--status complete` also requires `--page-review`; without it the result is capped to `partial` with a named blocker and exit 5, even when `--reviewed` is present.
 
 ## 9. Result manifest schema and completion rules
 
@@ -396,7 +423,7 @@ python3 "$SKILL/scripts/talk_pipeline.py" check-result \
 | `changes` | Initialization, build/adapt operations, render, notes, and finalization history. |
 | `checks` | Actual quote, structural, render, and contract checks. |
 | `placeholder_fields` | Exactly the original contract fields currently null. |
-| `review` | Whether the agent actually inspected all renders/evidence; never scientific certification. |
+| `review` | Whether the agent actually inspected all renders/evidence, plus the validated per-page review records and their source path; never scientific certification. |
 | `software_runs` | Actual versions/renderer records supplied by runs. |
 
 Common contract names (`pptx`, `editable_pptx`, `pdf`, `previews`, `evidence_map`, `qa_map`, `anticipated_qa`, `structural_audit`, `original_pptx`, etc.) bind only to matching verified artifacts. Existing agent-supplied values are not overwritten. A genuinely not-applicable field can contain an explicit explanation, but required PPTX/PDF/previews cannot be waived by writing `N/A`.
@@ -409,7 +436,8 @@ Common contract names (`pptx`, `editable_pptx`, `pdf`, `previews`, `evidence_map
 - actual editable PPTX, evidence map, Q&A map, structural audit, PDF, and one PNG per slide exist and hashes match;
 - all original contract fields have real values or explicit not-applicable explanations;
 - all declared artifacts exist under the output root;
-- `--reviewed` records genuine full-page/source/Q&A inspection.
+- `--reviewed` records genuine full-page/source/Q&A inspection;
+- `--page-review` supplies a valid ordered per-page record with page-specific observations and all pages `pass`.
 
 A valid initialized partial passes `check-result` while null fields are declared. A complete result with undeclared placeholders, missing files, or absent review fails the check.
 
@@ -461,13 +489,17 @@ python3 "$SKILL/scripts/talk_pipeline.py" render \
   --run-record "$TMP_WORK/output/create-render-v1.json" \
   --case-id synthetic-audience-talk-001 --dpi 144
 
-# Only after actually opening all seven PNGs and reviewing the toy source/maps:
+# Only after actually opening all seven PNGs and reviewing the toy source/maps,
+# write page-review-v1.json with one ordered entry per slide (six checks each:
+# audience_time, claims_sources, notes, layout_text, images_fonts, export_consistency),
+# then finalize with that record.
 python3 "$SKILL/scripts/talk_pipeline.py" finalize-result \
   --case "$TMP_WORK/fixture/synthetic_case.json" \
   --result "$TMP_WORK/output/result.json" \
   --run "$TMP_WORK/output/create-build-v1.json" \
   --run "$TMP_WORK/output/create-render-v1.json" \
   --status complete --reviewed \
+  --page-review "$TMP_WORK/output/page-review-v1.json" \
   --review-note "Toy pages 1-7 and all claim/Q&A locators inspected for bounds, units, figure fidelity, footer, notes, and evidence bands"
 python3 "$SKILL/scripts/talk_pipeline.py" check-result \
   --case "$TMP_WORK/fixture/synthetic_case.json" \
@@ -491,7 +523,7 @@ python3 "$SKILL/scripts/talk_pipeline.py" build \
 
 Expected fixture assertions are seven created slides, 420 + 60 exact seconds, ten verified evidence quotes, three source-bound Q&A entries, one aspect-preserved two-bar source image, visible evidence bands, meaningful notes, and one unchanged eighth appendix in adaptation. These are test assertions, not scientific findings or evaluation scores. The source figure is intentionally low-resolution because its purpose is deterministic aspect-ratio testing.
 
-A meaningful negative test is to change `qa-controls.answer` to claim a `9 ms` quantum while leaving its original control evidence, and point its backup to `s05-result`. Strict validation must exit 2 with `E_QA_NUMERIC_PROVENANCE` and `E_QA_BACKUP`; do not edit the quote to accommodate the invented answer.
+A meaningful negative test is to change `qa-controls.answer` to claim a `9 ms` quantum while leaving its original control evidence, and point its backup to `s05-result`. Strict validation must exit 2 with `E_QA_NUMERIC_PROVENANCE` and `E_QA_BACKUP`; do not edit the quote to accommodate the invented answer. Further checks exercised during maintenance: renaming a content claim to `Methods` fails with `E_ACTION_TITLE`; requesting `--status complete` without `--page-review`, with a record covering only six of seven pages, or with a page marked `fail` is capped to `partial` with exit 5; an all-`pass` seven-page record completes and passes `check-result`; a layout addressed as `ppt/slideLayouts/slideLayout2.xml` validates, builds, and audits exactly like its name, while a duplicated bare name across masters is refused until a partname is supplied.
 
 If no renderer is available, keep the PPTX/maps/audit, use `finalize-result --status partial --run ...create-build-v1.json --uncertainty "render_failure: no actual PPTX renderer available"`, and leave `pdf`/`previews` null and declared. Do not create fake PDFs/PNGs and do not use `--reviewed`.
 
@@ -503,8 +535,9 @@ The CLI uses `0` success, `2` input/plan/I-O validation, `3` dependency/internal
 |---|---|
 | `E_INPUT_NOT_FOUND`, `E_JSON`, `E_UTF8` | Correct the explicit path or UTF-8 JSON; never infer content. |
 | `E_SOURCE_NOT_FOUND`, `E_SOURCE_HASH`, `E_SOURCE_REFERENCE` | `missing_source`: inventory actual material, update hash/reference, or remove unsupported content. |
-| `E_BASELINE_NOT_FOUND`, `E_LAYOUT`, `E_BODY_PLACEHOLDER`, `E_FOOTER_SOURCE` | `missing_template`: inspect actual layouts/placeholders and choose existing resources. |
+| `E_BASELINE_NOT_FOUND`, `E_LAYOUT`, `E_BODY_PLACEHOLDER`, `E_FOOTER_SOURCE`, `W_LAYOUT_AMBIGUOUS` | `missing_template`: inspect actual layouts/placeholders on every master and choose existing resources; disambiguate repeated layout names with the exact partname reported by `inspect`. |
 | `E_REPORT_GOAL`, `E_AUDIENCE`, `E_AUDIENCE_PURPOSE`, `E_NARRATIVE_STRATEGY` | Derive the real task contract; do not substitute generic audience labels or scientific claims. |
+| `E_ACTION_TITLE` | Replace a paper-section label/fragment with the slide's one specific source-bounded assertion; the title stage is exempt. |
 | `E_QUOTE_MISMATCH`, `E_OVERCLAIM`, `E_NUMERIC_PROVENANCE` | `ambiguous_claim`: reread source, correct wording/value/unit/locator, or remove/downgrade the claim. Never edit the quote to fit the slide. |
 | `E_QA_EVIDENCE`, `E_QA_BACKUP`, `E_QA_OVERCLAIM`, `E_QA_NUMERIC_PROVENANCE` | Remove unsupported answers/pointers or link existing exact evidence; never fabricate a backup slide. |
 | `E_QUOTE_VERIFY`, `E_DEPENDENCY_PYTHON_PPTX`, `E_IMAGE_DECODE` | `tool_failure`: use declared preinstalled tools or retain partial; distinguish parser failure from absent evidence. |
@@ -515,6 +548,7 @@ The CLI uses `0` success, `2` input/plan/I-O validation, `3` dependency/internal
 | renderer error, `E_DPI`, preview count mismatch | `render_failure`/`tool_failure`: consult actual run record, choose available renderer/preview engine, retain valid partial PDF if present. |
 | `E_OUTPUT_EXISTS`, `E_ORIGINAL_COPY` | Use a new version and mandatory original copy; never overwrite evidence or prior versions. |
 | `E_CASE_ID`, contract/artifact blockers | Restore exact ID, all original fields, matching final runs, real artifacts, and genuine review record. |
+| `E_REVIEW_RECORD`, missing/non-`pass` `--page-review` | Inspect every final PNG and write one honest ordered record per slide; never fabricate observations or certify a page whose checks are unresolved. |
 
 Open plan issues with `severity=error` block building. A source ambiguity can coexist with a structurally valid PPTX; a fully supported plan can still fail rendering. Record both independently.
 
@@ -547,6 +581,7 @@ Open plan issues with `severity=error` block building. A source ambiguity can co
 - [ ] No dummy text, generated chart, unsupported image crop, invented figure reference, or unreported scientific detail remains.
 - [ ] Final PPTX opens as editable native text/placeholders/pictures; PDF was exported from that exact PPTX hash.
 - [ ] PDF page count and PNG count equal final slide count; every `slide-*.png` was opened and inspected.
+- [ ] `page-review-vN.json` records those actual inspections slide by slide (audience/time fit, claim/source identity, notes, layout/text, images/fonts, export consistency) and was passed to `finalize-result --page-review`.
 - [ ] No clipping, overlap, off-slide object, distorted image, unreadable evidence band, missing glyph, or unexpected font substitution is visible.
 - [ ] Footers/date/slide numbers behave correctly and original template master/layout/theme parts are preserved.
 - [ ] Every accepted audit/render warning is named with a reason; otherwise revise and rerender.
@@ -566,4 +601,4 @@ Open plan issues with `severity=error` block building. A source ambiguity can co
 - LibreOffice and PowerPoint can render the same PPTX differently. Record actual renderer/version/fonts. PowerPoint COM is Windows-only, has no enforced export timeout, may require a visible window, and can record cleanup warnings even after valid export.
 - Office ZIP serialization, dates/fields, fonts, and exports can differ across environments. Never invent identical hashes or runtime state.
 
-For maintenance, increment `TOOL_VERSION` and schema version deliberately; preserve or migrate stable IDs and fields. Update `SKILL.md`, `USAGE.md`, schema, script, and synthetic examples together. In a temporary directory outside the package: compile the script in memory, parse all JSON, decode the PPM-format `.txt` fixture, run strict create/adapt validation/builds, verify goal/audience/stage/time allocations, notes/evidence bands/Q&A/footer/master/layout/theme/original-copy/appendix preservation, render and inspect every page when a real renderer exists, and run deliberate ambiguous-unit, unsupported-Q&A, missing-source, missing-renderer, wrong-slide-count, wrong-time, and contract-failure cases. Remove `__pycache__` and all test artifacts from the package; keep exactly the nine documented UTF-8 files.
+For maintenance, increment `TOOL_VERSION` and schema version deliberately; preserve or migrate stable IDs and fields. `TOOL_VERSION` 1.1.0 restored the historical best attempt's assertion-title gate and structured per-page review discipline on top of the current single-file pipeline, and added multi-master layout addressing by exact partname; the plan schema itself is unchanged at 1.0. Update `SKILL.md`, `USAGE.md`, schema, script, and synthetic examples together. In a temporary directory outside the package: compile the script in memory, parse all JSON, decode the PPM-format `.txt` fixture, run strict create/adapt validation/builds, verify goal/audience/stage/time allocations, notes/evidence bands/Q&A/footer/master/layout/theme/original-copy/appendix preservation, render and inspect every page when a real renderer exists, complete with an honest per-page review record, and run deliberate ambiguous-unit, unsupported-Q&A, missing-source, missing-renderer, wrong-slide-count, wrong-time, section-title, absent/ambiguous-layout, missing/incomplete/failing-page-review, and contract-failure cases. Remove `__pycache__` and all test artifacts from the package; keep exactly the nine documented UTF-8 files.

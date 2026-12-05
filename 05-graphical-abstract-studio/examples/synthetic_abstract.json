@@ -1,11 +1,11 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "synthetic_example": true,
   "figure": {
     "id": "ga.synthetic",
     "version": "v1-synthetic",
     "width": 1200,
-    "height": 900,
+    "height": 1050,
     "reading_direction": "left_to_right",
     "background": "#FFFFFF",
     "font_family": "sans-serif",
@@ -91,6 +91,71 @@
         "section": "Conclusion",
         "lines": "23",
         "quote": "In synthetic cell model C-0 under condition Q-0, Compound S-0 exposure coincided with higher response R-0 than vehicle control; the proposed Marker B-0 mechanism remains untested and no other model or condition is addressed."
+      }
+    }
+  ],
+  "conclusion_links": [
+    {
+      "id": "trace.response_limit",
+      "from": "callout.response",
+      "to": "entity.limit",
+      "kind": "supports",
+      "evidence": {
+        "source_id": "src.synthetic",
+        "section": "Conclusion",
+        "lines": "23",
+        "quote": "In synthetic cell model C-0 under condition Q-0, Compound S-0 exposure coincided with higher response R-0 than vehicle control; the proposed Marker B-0 mechanism remains untested and no other model or condition is addressed."
+      }
+    }
+  ],
+  "encodings": [
+    {
+      "id": "encoding.response",
+      "section_id": "section.result",
+      "title": "Observed response under Q-0",
+      "style": "bar",
+      "items": [
+        {
+          "id": "encoding.response.compound",
+          "label": "S-0",
+          "value": "67",
+          "unit": "%",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "section": "Results",
+            "lines": "15",
+            "quote": "Under condition Q-0, response R-0 was 67% with Compound S-0 compared with 42% vehicle control in synthetic cell model C-0."
+          }
+        },
+        {
+          "id": "encoding.response.vehicle",
+          "label": "Vehicle",
+          "value": "42",
+          "unit": "%",
+          "evidence": {
+            "source_id": "src.synthetic",
+            "section": "Results",
+            "lines": "15",
+            "quote": "Under condition Q-0, response R-0 was 67% with Compound S-0 compared with 42% vehicle control in synthetic cell model C-0."
+          }
+        }
+      ],
+      "scale": {
+        "min": "0",
+        "max": "100",
+        "unit": "%",
+        "evidence": {
+          "source_id": "src.synthetic",
+          "section": "Results",
+          "lines": "15",
+          "quote": "Under condition Q-0, response R-0 was 67% with Compound S-0 compared with 42% vehicle control in synthetic cell model C-0."
+        }
+      },
+      "evidence": {
+        "source_id": "src.synthetic",
+        "section": "Results",
+        "lines": "15",
+        "quote": "Under condition Q-0, response R-0 was 67% with Compound S-0 compared with 42% vehicle control in synthetic cell model C-0."
       }
     }
   ],

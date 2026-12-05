@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 
 class ResultError(Exception):
@@ -56,7 +56,18 @@ def dedupe(values: list[Any]) -> list[Any]:
     return result
 
 
+def schema_properties(contract: Any) -> dict[str, Any] | None:
+    """Recognize a JSON-Schema object contract without inventing a wrapper."""
+    if (isinstance(contract, dict) and contract.get("type") == "object"
+            and isinstance(contract.get("properties"), dict)):
+        return contract["properties"]
+    return None
+
+
 def contract_keys(contract: Any) -> list[str]:
+    properties = schema_properties(contract)
+    if properties is not None:
+        return [str(key) for key in properties]
     if isinstance(contract, dict):
         return [str(key) for key in contract]
     if isinstance(contract, list):
@@ -73,15 +84,38 @@ def contract_keys(contract: Any) -> list[str]:
 
 
 def initial_contract_value(descriptor: Any) -> Any:
-    # Only an explicit contract default is copied. Descriptions are not values.
-    if isinstance(descriptor, dict) and "default" in descriptor:
+    # Only explicit contract constants/defaults are copied. Descriptions are not
+    # values. JSON-Schema object/array shapes are instantiated so the original
+    # structure survives, but unknown scalars stay null and block `complete`.
+    if not isinstance(descriptor, dict):
+        return None
+    if "const" in descriptor:
+        return copy.deepcopy(descriptor["const"])
+    if "default" in descriptor:
         return copy.deepcopy(descriptor["default"])
+    kind = descriptor.get("type")
+    if isinstance(kind, list):
+        kind = next((item for item in kind if item != "null"), "null")
+    if kind == "object" or (kind is None and isinstance(descriptor.get("properties"), dict)):
+        return {key: initial_contract_value(value) for key, value in descriptor.get("properties", {}).items()}
+    if kind == "array":
+        return []
+    return None
+
+
+def contract_descriptor(contract: Any, key: str) -> Any:
+    properties = schema_properties(contract)
+    if properties is not None:
+        return properties.get(key)
+    if isinstance(contract, dict):
+        return contract.get(key)
     return None
 
 
 def merge_result(case: dict[str, Any], existing: dict[str, Any], run: dict[str, Any] | None,
                  run_path: Path | None, requested_status: str | None, notes: list[str],
-                 uncertainty_notes: list[str], reviewed: bool) -> tuple[dict[str, Any], bool]:
+                 uncertainty_notes: list[str], reviewed: bool,
+                 audit: dict[str, Any] | None = None, audit_path: Path | None = None) -> tuple[dict[str, Any], bool]:
     if "case_id" not in case:
         raise ResultError("case.json lacks required case_id; refusing to invent one")
     contract = case.get("output_contract", {})
@@ -93,8 +127,7 @@ def merge_result(case: dict[str, Any], existing: dict[str, Any], run: dict[str, 
         if key == "case_id":
             continue
         if key not in result:
-            descriptor = contract.get(key) if isinstance(contract, dict) else None
-            result[key] = initial_contract_value(descriptor)
+            result[key] = initial_contract_value(contract_descriptor(contract, key))
 
     checks: list[dict[str, Any]] = []
     artifacts: list[dict[str, Any]] = list(result.get("artifacts", [])) if isinstance(result.get("artifacts", []), list) else []
@@ -155,6 +188,31 @@ def merge_result(case: dict[str, Any], existing: dict[str, Any], run: dict[str, 
                             "verification": "present"}
             artifacts.append(run_artifact)
 
+    if audit is not None:
+        if audit.get("audit_schema") != "source-value-chart-source-audit-1.0":
+            raise ResultError("audit JSON has an unsupported or missing audit_schema")
+        audit_status = audit.get("status")
+        if audit_status not in ("pass", "pass_with_warnings", "fail"):
+            raise ResultError("audit JSON has an unrecognized status")
+        checks.append({"check": "source_reread_audit", "status": audit_status,
+                       "issue_counts": audit.get("issue_counts"), "report": str(audit_path) if audit_path else None})
+        if audit_path is not None:
+            artifacts.append({"path": str(audit_path), "kind": "source_reread_audit", "status": "written",
+                              "sha256": digest(audit_path), "bytes": audit_path.stat().st_size, "verification": "present"})
+        if run is not None:
+            ledger_hashes = {artifact.get("sha256") for artifact in run.get("artifacts", [])
+                             if artifact.get("kind") == "value_mapping_ledger"}
+            if ledger_hashes and audit.get("mapping_sha256") not in ledger_hashes:
+                verification_ok = False
+                checks.append({"check": "audit_matches_run_ledger", "status": "fail",
+                               "detail": "The audit was computed for a different mapping.json than the supplied run"})
+                uncertainty.append("Source audit and run refer to different mapping ledgers; regenerate or re-audit the same version.")
+            else:
+                checks.append({"check": "audit_matches_run_ledger", "status": "pass"})
+        if audit_status == "fail":
+            verification_ok = False
+            uncertainty.append("Independent source reread audit failed; inspect the audit issues and correct provenance before completion.")
+
     # Bind common contract path fields only when they were unresolved. This
     # never replaces an agent-provided value and never invents a missing export.
     artifact_kinds = {
@@ -166,6 +224,8 @@ def merge_result(case: dict[str, Any], existing: dict[str, Any], run: dict[str, 
         "mapping": "value_mapping_ledger", "mapping_ledger": "value_mapping_ledger",
         "value_mapping": "value_mapping_ledger", "reproduce": "reproducible_spec",
         "reproduce_spec": "reproducible_spec", "reproducible_spec": "reproducible_spec",
+        "source_audit": "source_reread_audit", "audit_report": "source_reread_audit",
+        "source_reread_audit": "source_reread_audit",
     }
     for key, wanted_kind in artifact_kinds.items():
         if key not in contract_keys(contract) or result.get(key) is not None:
@@ -220,6 +280,9 @@ def merge_result(case: dict[str, Any], existing: dict[str, Any], run: dict[str, 
         "run_file": str(run_path) if run_path else None,
         "run_status": run_status,
         "review_attested": reviewed,
+        "source_audit": ({"report": str(audit_path) if audit_path else None, "status": audit.get("status"),
+                          "counts": audit.get("counts"), "issue_counts": audit.get("issue_counts")}
+                         if audit is not None else copy.deepcopy(run.get("source_audit")) if run else None),
         "exports": copy.deepcopy(run.get("exports", [])) if run else [],
         "warnings": copy.deepcopy(run.get("warnings", [])) if run else [],
         "checks": dedupe(checks),
@@ -254,6 +317,7 @@ def main() -> int:
     parser.add_argument("--case", required=True, help="Explicit path to actual /input/case.json")
     parser.add_argument("--output", required=True, help="Explicit path to /app/output/result.json")
     parser.add_argument("--run", help="Optional source_value_chart.py run.json")
+    parser.add_argument("--audit", help="Optional source_audit.json from --command audit/--self-audit; a fail blocks complete")
     parser.add_argument("--status", choices=("initializing", "partial", "complete", "failed"))
     parser.add_argument("--note", action="append", default=[], help="Change/operational note; repeat as needed")
     parser.add_argument("--uncertainty", action="append", default=[], help="Persistent current uncertainty/limitation; repeat as needed")
@@ -276,8 +340,8 @@ def main() -> int:
         run = None
         run_path = None
         if args.initialize_only:
-            if args.run or args.reviewed or args.status not in (None, "initializing", "partial"):
-                raise ResultError("--initialize-only cannot be combined with --run, --reviewed, or a complete/failed status")
+            if args.run or args.audit or args.reviewed or args.status not in (None, "initializing", "partial"):
+                raise ResultError("--initialize-only cannot be combined with --run, --audit, --reviewed, or a complete/failed status")
             requested = args.status or "partial"
         else:
             requested = args.status
@@ -288,7 +352,15 @@ def main() -> int:
                 run = load_json(run_path)
                 if not isinstance(run, dict):
                     raise ResultError("run JSON root must be an object")
-        result, verification_ok = merge_result(case, existing, run, run_path, requested, args.note, args.uncertainty, args.reviewed)
+        audit = None
+        audit_path = None
+        if args.audit:
+            audit_path = Path(args.audit).expanduser().resolve()
+            audit = load_json(audit_path)
+            if not isinstance(audit, dict):
+                raise ResultError("audit JSON root must be an object")
+        result, verification_ok = merge_result(case, existing, run, run_path, requested, args.note,
+                                               args.uncertainty, args.reviewed, audit, audit_path)
         write_json(output, result)
         export_failure = bool(run and (any(e.get("status") != "exported" for e in run.get("exports", [])) or
                                        not {"png", "pdf"}.issubset({e.get("format") for e in run.get("exports", []) if e.get("status") == "exported"})))

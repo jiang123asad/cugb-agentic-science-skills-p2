@@ -21,8 +21,14 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-TOOL_VERSION = "1.0.0"
+TOOL_VERSION = "1.1.0"
 SCHEMA_VERSION = "1.0"
+REQUIRED_SVG_LAYERS = ("layer-title", "layer-panels", "layer-stages", "layer-containers",
+                        "layer-connections", "layer-components", "layer-ports",
+                        "layer-conditions", "layer-legend")
+SVG_ELEMENT_PREFIXES = ("panel-", "stage-", "container-", "connection-", "component-",
+                        "port-", "condition-")
+NUMBER_TOKEN = r"[-+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?"
 SKILL_DIR = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = SKILL_DIR / "schema" / "apparatus-route.schema.json"
 SVG_NS = "http://www.w3.org/2000/svg"
@@ -457,6 +463,59 @@ def open_issue_for(model: Dict[str, Any], element_id: str, types: set) -> bool:
     return any(issue["status"] == "open" and issue["type"] in types and element_id in issue["elements"] for issue in model["issues"])
 
 
+def cyclic_components(nodes: Sequence[str], adjacency: Dict[str, Sequence[str]]) -> List[List[str]]:
+    """Iterative Tarjan SCCs; returns components that contain a directed cycle.
+
+    Sourced feedback/recycle edges are removed by the caller first, so every
+    returned component is an unsourced cycle. Iteration avoids recursion limits
+    on long sourced apparatus trains.
+    """
+    index = 0
+    indices: Dict[str, int] = {}
+    low: Dict[str, int] = {}
+    stack: List[str] = []
+    on_stack: set = set()
+    components: List[List[str]] = []
+    for root in nodes:
+        if root in indices:
+            continue
+        indices[root] = low[root] = index
+        index += 1
+        stack.append(root)
+        on_stack.add(root)
+        work: List[Tuple[str, int]] = [(root, 0)]
+        while work:
+            node, position = work[-1]
+            neighbours = adjacency.get(node, ())
+            if position < len(neighbours):
+                work[-1] = (node, position + 1)
+                target = neighbours[position]
+                if target not in indices:
+                    indices[target] = low[target] = index
+                    index += 1
+                    stack.append(target)
+                    on_stack.add(target)
+                    work.append((target, 0))
+                elif target in on_stack:
+                    low[node] = min(low[node], indices[target])
+                continue
+            work.pop()
+            if work:
+                parent = work[-1][0]
+                low[parent] = min(low[parent], low[node])
+            if low[node] == indices[node]:
+                component: List[str] = []
+                while True:
+                    member = stack.pop()
+                    on_stack.remove(member)
+                    component.append(member)
+                    if member == node:
+                        break
+                if len(component) > 1 or node in adjacency.get(node, ()):
+                    components.append(sorted(component))
+    return components
+
+
 def semantic_checks(model: Dict[str, Any]) -> Tuple[List[Dict[str, str]], List[Dict[str, str]], Dict[str, Any]]:
     errors: List[Dict[str, str]] = []
     warnings: List[Dict[str, str]] = []
@@ -563,7 +622,6 @@ def semantic_checks(model: Dict[str, Any]) -> Tuple[List[Dict[str, str]], List[D
             if not nested and overlap(first, second): err("CONTAINER_OVERLAP", first["id"] + "/" + second["id"], "Non-nested physical containers overlap")
     routes: Dict[str, List[Tuple[float, float]]] = {}
     endpoint_degrees: Dict[str, int] = {}
-    adjacency: Dict[str, List[Tuple[str, str]]] = {cid: [] for cid in components}
     for connection in model["connections"]:
         cid = connection["id"]
         source_id, target_id = connection["from"]["component"], connection["to"]["component"]
@@ -614,8 +672,6 @@ def semantic_checks(model: Dict[str, Any]) -> Tuple[List[Dict[str, str]], List[D
             if not (0 <= point[0] <= figure["width"] and 0 <= point[1] <= figure["height"]): err("ROUTE_OUTSIDE_CANVAS", cid, "Every port/waypoint must lie inside the canvas")
         for a, b in zip(points, points[1:]):
             if math.dist(a, b) < 1e-7: err("ZERO_LENGTH_SEGMENT", cid, "Remove duplicate waypoints or revise explicit ports")
-        if connection["direction"] == "from_to":
-            adjacency[source_id].append((target_id, cid))
     for key, degree in endpoint_degrees.items():
         if degree > 1: warn("SHARED_PORT", key, "Port has degree %d; verify the source explicitly supports branching/junction and inspect the joint" % degree)
     for connection in model["connections"]:
@@ -637,26 +693,21 @@ def semantic_checks(model: Dict[str, Any]) -> Tuple[List[Dict[str, str]], List[D
                 if component["id"] not in endpoint_components and segment_hits_box(a, b, component):
                     warn("ROUTE_THROUGH_COMPONENT", connection["id"] + "/" + component["id"], "A route crosses an unrelated component; revise waypoints")
                     break
-    # Every directed cycle must contain an explicitly sourced feedback/recycle edge.
-    state: Dict[str, int] = {}
-    node_stack: List[str] = []
-    edge_stack: List[str] = []
+    # Every directed cycle must contain an explicitly sourced feedback/recycle
+    # edge. Remove those edges, then find any remaining cycle by SCC. This is
+    # stronger than inspecting only DFS back-edge paths: a component with one
+    # sourced recycle and a second unsourced loop is still rejected.
     connection_map = collections["connections"]
-    def visit(node: str) -> None:
-        state[node] = 1
-        node_stack.append(node)
-        for target, edge_id in adjacency.get(node, []):
-            if state.get(target, 0) == 0:
-                edge_stack.append(edge_id); visit(target); edge_stack.pop()
-            elif state.get(target) == 1:
-                start = node_stack.index(target)
-                cycle_edges = edge_stack[start:] + [edge_id]
-                if not any(connection_map[item]["role"] in {"feedback", "recycle"} for item in cycle_edges):
-                    err("UNSOURCED_CYCLE_ROLE", edge_id, "Directed cycle %s has no sourced feedback/recycle role" % " -> ".join(node_stack[start:] + [target]))
-        node_stack.pop()
-        state[node] = 2
-    for cid in components:
-        if state.get(cid, 0) == 0: visit(cid)
+    residual: Dict[str, List[str]] = {node: [] for node in components}
+    for connection in model["connections"]:
+        if connection["direction"] != "from_to" or connection["role"] in {"feedback", "recycle"}:
+            continue
+        source_id = connection["from"]["component"]
+        if source_id in residual:
+            residual[source_id].append(connection["to"]["component"])
+    for component_group in cyclic_components(list(components), residual):
+        err("UNSOURCED_CYCLE_ROLE", ",".join(component_group),
+            "Directed cycle among %s remains after sourced feedback/recycle edges are removed; add source-backed feedback/recycle semantics or correct the topology" % " -> ".join(component_group))
     stage_orders: Dict[int, str] = {}
     for stage in model["stages"]:
         if stage["order"] in stage_orders: warn("DUPLICATE_STAGE_ORDER", stage["id"], "Stage order %d also appears on %s; retain only for explicitly sourced parallel numbering" % (stage["order"], stage_orders[stage["order"]]))
@@ -1018,6 +1069,372 @@ def render_command(args: argparse.Namespace) -> int:
         audit["status"] = "failed"; save_audit(audit_path, audit); print_problems(audit); return exc.code
 
 
+def svg_local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def svg_path_points(data: str) -> Optional[List[Tuple[float, float]]]:
+    """Parse only the absolute M/L/Z polylines emitted by build_svg.
+
+    Unsupported syntax returns None and becomes an explicit warning; endpoints
+    are never guessed from curves, arcs or relative commands.
+    """
+    pattern = re.compile(r"[MLZmlz]|" + NUMBER_TOKEN)
+    tokens: List[str] = []
+    cursor = 0
+    for match in pattern.finditer(data or ""):
+        if data[cursor:match.start()].strip(" \t\r\n,"):
+            return None
+        tokens.append(match.group(0))
+        cursor = match.end()
+    if data[cursor:].strip(" \t\r\n,"):
+        return None
+    if not tokens or tokens[0] != "M" or any(token in ("m", "l", "z") for token in tokens):
+        return None
+    points: List[Tuple[float, float]] = []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token in ("M", "L"):
+            if token == "M" and index != 0:
+                return None
+            index += 1
+            if index + 1 >= len(tokens):
+                return None
+            try:
+                points.append((float(tokens[index]), float(tokens[index + 1])))
+            except ValueError:
+                return None
+            index += 2
+        elif token == "Z":
+            if index != len(tokens) - 1:
+                return None
+            index += 1
+        else:
+            return None
+    return points if len(points) >= 2 else None
+
+
+def polygon_tip(element: ET.Element) -> Optional[Tuple[float, float]]:
+    values = re.findall(NUMBER_TOKEN, element.get("points", ""))
+    if len(values) < 2:
+        return None
+    try:
+        return float(values[0]), float(values[1])
+    except ValueError:
+        return None
+
+
+def points_close(first: Optional[Tuple[float, float]], second: Optional[Tuple[float, float]], tolerance: float = 0.02) -> bool:
+    return first is not None and second is not None and math.dist(first, second) <= tolerance
+
+
+def compact_text(value: str) -> str:
+    return re.sub(r"\s+", "", value or "")
+
+
+def audit_svg_payload(model: Dict[str, Any], svg_bytes: bytes) -> Tuple[List[Dict[str, str]], List[Dict[str, str]], Dict[str, Any]]:
+    """Independently compare a delivered SVG with its source-bound model.
+
+    Model validation alone cannot detect a stale, hand-edited or exporter-rewritten
+    SVG. This audit rechecks layers, exact labels, geometry, port endpoints, route
+    polylines, arrow direction and generated legend entries against model semantics.
+    It is a technical fidelity check, never scientific certification.
+    """
+    errors: List[Dict[str, str]] = []
+    warnings: List[Dict[str, str]] = []
+    facts: Dict[str, Any] = {"scientific_correctness_certified": False,
+                             "scope": "SVG versus model structure/geometry/text/provenance; visual and source review remain mandatory"}
+
+    def err(code: str, path: str, message: str) -> None:
+        errors.append({"code": code, "path": path, "message": message})
+
+    def warn(code: str, path: str, message: str) -> None:
+        warnings.append({"code": code, "path": path, "message": message})
+
+    try:
+        root = ET.fromstring(svg_bytes)
+    except (ET.ParseError, UnicodeError) as exc:
+        err("SVG_PARSE_FAILURE", "svg", str(exc))
+        return errors, warnings, facts
+    if svg_local(root.tag) != "svg":
+        err("NOT_SVG", "svg", "Delivered root element is not SVG")
+        return errors, warnings, facts
+    ids: List[str] = []
+    id_map: Dict[str, ET.Element] = {}
+    groups: Dict[str, ET.Element] = {}
+    for element in root.iter():
+        element_id = element.get("id")
+        name = svg_local(element.tag)
+        if element_id:
+            ids.append(element_id)
+            id_map[element_id] = element
+            if name == "g":
+                groups[element_id] = element
+        if name in {"script", "foreignObject"}:
+            err("SVG_UNSAFE", element_id or name, "Scripts/foreignObject are not accepted in the editable deliverable")
+        for key, value in element.attrib.items():
+            if svg_local(key) == "href" and value and not value.startswith("#"):
+                err("EXTERNAL_REFERENCE_PROHIBITED", element_id or name, "External/nonembedded href: " + value)
+    duplicates = sorted({item for item in ids if ids.count(item) > 1})
+    if duplicates:
+        err("DUPLICATE_SVG_ID", ",".join(duplicates[:10]), "Duplicate IDs make stable-ID editing ambiguous")
+    for match in re.finditer(rb"url\(\s*[\"']?([^\)\"']+)", svg_bytes, re.IGNORECASE):
+        if not match.group(1).strip().startswith(b"#"):
+            err("EXTERNAL_REFERENCE_PROHIBITED", "svg", "Only internal url(#id) references are allowed")
+    if not any(svg_local(element.tag) == "text" for element in root.iter()):
+        err("EDITABLE_TEXT_ABSENT", "svg", "No native editable SVG text was found")
+    for layer_id in REQUIRED_SVG_LAYERS:
+        if layer_id not in groups:
+            err("SVG_LAYER_MISSING", layer_id, "Required named editable layer/group is missing")
+    model_hash = canonical_hash(model)
+    facts["model_canonical_sha256"] = model_hash
+    facts["svg_declared_model_sha256"] = root.get("data-model-sha256")
+    facts["delivered_svg_sha256"] = sha256_bytes(svg_bytes)
+    if not root.get("data-model-sha256"):
+        warn("SVG_PROVENANCE_ABSENT", "svg", "SVG has no data-model-sha256; regenerate from the model for a verifiable provenance chain")
+    elif root.get("data-model-sha256") != model_hash:
+        err("SVG_MODEL_HASH_MISMATCH", "svg", "Delivered SVG was rendered from a different model version; re-render or restore the matching model")
+    if root.get("data-case-id") != str(model["case_id"]):
+        err("SVG_CASE_ID_MISMATCH", "svg", "SVG data-case-id does not preserve the original case_id")
+    if root.get("data-schema-version") != SCHEMA_VERSION:
+        warn("SVG_SCHEMA_VERSION_MISMATCH", "svg", "SVG schema version differs from this tool; review compatibility")
+    expected_groups: set = set()
+
+    def require_group(group_id: str, model_id: str) -> Optional[ET.Element]:
+        expected_groups.add(group_id)
+        group = groups.get(group_id)
+        if group is None:
+            err("SVG_ELEMENT_GROUP_MISSING", model_id, "Expected editable group " + group_id)
+        return group
+
+    def check_geometry(group_id: str, item: Dict[str, Any], code: str) -> None:
+        shape = id_map.get(group_id + "-shape")
+        if shape is None:
+            err("SVG_SHAPE_MISSING", item["id"], "Expected shape " + group_id + "-shape")
+            return
+        for key in ("x", "y", "width", "height"):
+            try:
+                actual = float(shape.get(key, ""))
+            except ValueError:
+                err(code, item["id"], "Shape %s is not numeric: %r" % (key, shape.get(key)))
+                return
+            if abs(actual - item[key]) > 0.02:
+                err(code, item["id"], "%s drifted from model: expected %s, SVG has %s" % (key, item[key], actual))
+
+    def check_label(text_id: str, expected: str, model_id: str) -> None:
+        element = id_map.get(text_id)
+        if element is None:
+            err("SVG_LABEL_MISSING", model_id, "Expected editable text " + text_id)
+            return
+        declared = element.get("data-full-label")
+        if declared is not None and declared != expected:
+            err("LABEL_NOT_EXACT", model_id, "data-full-label is not the exact sourced text")
+        if compact_text("".join(element.itertext())) != compact_text(expected):
+            err("VISIBLE_LABEL_DRIFT", model_id, "Visible text does not match the exact model/source text; restore every character")
+
+    components = {item["id"]: item for item in model["components"]}
+    for panel in model["panels"]:
+        group_id = "panel-" + panel["id"]
+        if require_group(group_id, panel["id"]) is not None:
+            check_geometry(group_id, panel, "PANEL_GEOMETRY_DRIFT")
+            check_label(group_id + "-label", panel["label"], panel["id"])
+    for stage in model["stages"]:
+        group_id = "stage-" + stage["id"]
+        group = require_group(group_id, stage["id"])
+        if group is not None:
+            check_geometry(group_id, stage, "STAGE_GEOMETRY_DRIFT")
+            check_label(group_id + "-label", str(stage["order"]) + " | " + stage["label"], stage["id"])
+            if group.get("data-order") != str(stage["order"]):
+                err("STAGE_ORDER_DRIFT", stage["id"], "SVG data-order differs from the sourced stage order")
+    for container in model["containers"]:
+        group_id = "container-" + container["id"]
+        if require_group(group_id, container["id"]) is not None:
+            check_geometry(group_id, container, "CONTAINER_GEOMETRY_DRIFT")
+            check_label(group_id + "-label", container["label"], container["id"])
+    for component in model["components"]:
+        cid = component["id"]
+        group_id = "component-" + cid
+        group = require_group(group_id, cid)
+        if group is None:
+            continue
+        check_geometry(group_id, component, "COMPONENT_GEOMETRY_DRIFT")
+        check_label(group_id + "-label", component["label"], cid)
+        if group.get("data-component-kind") != component["kind"]:
+            err("COMPONENT_KIND_DRIFT", cid, "SVG data-component-kind differs from the source-bound model kind")
+        if group.get("data-panel") != component["panel"]:
+            err("COMPONENT_PANEL_DRIFT", cid, "SVG data-panel differs from the declared panel")
+        if "step" in component:
+            step = component["step"]
+            badge = step["label"] + " · order " + str(step["order"])
+            check_label("step-" + step["id"] + "-label", badge, step["id"])
+        for port in component["ports"]:
+            port_group_id = "port-" + cid + "." + port["id"]
+            port_group = require_group(port_group_id, cid + "." + port["id"])
+            if port_group is None:
+                continue
+            expected_point = port_point(component, port)
+            marker = id_map.get(port_group_id + "-marker")
+            if marker is None:
+                err("PORT_MARKER_MISSING", cid + "." + port["id"], "Explicit editable port circle is missing")
+            else:
+                try:
+                    actual_point = (float(marker.get("cx", "")), float(marker.get("cy", "")))
+                except ValueError:
+                    actual_point = None
+                if not points_close(actual_point, expected_point):
+                    err("PORT_ENDPOINT_DRIFT", cid + "." + port["id"], "Port marker is not on the model-declared boundary point %r" % (expected_point,))
+            for attribute, value in (("data-x", expected_point[0]), ("data-y", expected_point[1])):
+                try:
+                    actual_value = float(port_group.get(attribute, ""))
+                except ValueError:
+                    actual_value = None
+                if actual_value is None or abs(actual_value - value) > 0.02:
+                    err("PORT_ENDPOINT_DRIFT", cid + "." + port["id"], attribute + " does not match the model port coordinate")
+            if port["label"]:
+                check_label(port_group_id + "-label", port["label"], cid + "." + port["id"])
+    for connection in model["connections"]:
+        cid = connection["id"]
+        group_id = "connection-" + cid
+        group = require_group(group_id, cid)
+        if group is None:
+            continue
+        for attribute, expected in (("data-from", endpoint_key(connection["from"])),
+                                    ("data-to", endpoint_key(connection["to"])),
+                                    ("data-flow", connection["flow"]),
+                                    ("data-connector", connection["connector"]),
+                                    ("data-direction", connection["direction"]),
+                                    ("data-role", connection["role"])):
+            if group.get(attribute) != expected:
+                err("CONNECTION_ATTRIBUTE_DRIFT", cid, "%s expected %r, SVG has %r" % (attribute, expected, group.get(attribute)))
+        try:
+            expected_points: Optional[List[Tuple[float, float]]] = connection_points(connection, components)
+        except (KeyError, StopIteration):
+            expected_points = None
+            warn("CONNECTION_ENDPOINT_UNRESOLVED", cid, "Model endpoints are unresolved; validate the model before relying on route checks")
+        path = id_map.get(group_id + "-path")
+        points: Optional[List[Tuple[float, float]]] = None
+        if path is None:
+            err("CONNECTION_PATH_MISSING", cid, "Editable connection path is missing")
+        else:
+            points = svg_path_points(path.get("d", ""))
+            if points is None:
+                warn("CONNECTION_PATH_UNSUPPORTED", cid, "Only absolute M/L/Z paths are endpoint-audited; inspect this route manually")
+            elif expected_points is not None:
+                if len(points) != len(expected_points) or any(not points_close(a, b) for a, b in zip(points, expected_points)):
+                    err("CONNECTION_ROUTE_DRIFT", cid, "SVG polyline does not pass through the declared from-port, waypoints and to-port")
+            style = connection_style(connection)
+            if path.get("stroke") != style["color"]:
+                err("CONNECTION_ENCODING_DRIFT", cid, "Stroke colour differs from the generated flow/direction mapping")
+            if (path.get("stroke-dasharray") or None) != style["dash"]:
+                err("CONNECTION_ENCODING_DRIFT", cid, "Dash pattern differs from the generated flow/direction mapping")
+        end_arrow = id_map.get(group_id + "-arrow-end")
+        start_arrow = id_map.get(group_id + "-arrow-start")
+        direction = connection["direction"]
+        target_point = expected_points[-1] if expected_points else (points[-1] if points else None)
+        source_point = expected_points[0] if expected_points else (points[0] if points else None)
+        if direction in {"from_to", "bidirectional"}:
+            if end_arrow is None:
+                err("CONNECTION_ARROW_MISSING", cid, "Directed connection has no arrowhead at its to-port")
+            else:
+                tip = polygon_tip(end_arrow)
+                if not points_close(tip, target_point):
+                    if points_close(tip, source_point):
+                        err("CONNECTION_ARROW_REVERSED", cid, "Arrowhead points at the from-port, opposite to the sourced from/to direction")
+                    else:
+                        err("CONNECTION_ARROW_ENDPOINT_DRIFT", cid, "Arrowhead tip is not on the declared to-port")
+        elif end_arrow is not None:
+            err("CONNECTION_ARROW_UNEXPECTED", cid, "Undirected/unknown-direction connection must not assert an arrow")
+        if direction == "bidirectional":
+            if start_arrow is None:
+                err("CONNECTION_ARROW_MISSING", cid, "Sourced bidirectional connection needs arrowheads at both ports")
+            elif not points_close(polygon_tip(start_arrow), source_point):
+                err("CONNECTION_ARROW_ENDPOINT_DRIFT", cid, "Start arrowhead tip is not on the declared from-port")
+        elif start_arrow is not None:
+            err("CONNECTION_ARROW_UNEXPECTED", cid, "Unexpected start arrowhead asserts unsupported bidirectionality")
+    for condition in model["conditions"]:
+        group_id = "condition-" + condition["id"]
+        group = require_group(group_id, condition["id"])
+        if group is not None:
+            check_geometry(group_id, condition, "CONDITION_GEOMETRY_DRIFT")
+            check_label(group_id + "-text", condition["text"], condition["id"])
+            if group.get("data-target-id") != condition["target_id"] or group.get("data-target-type") != condition["target_type"]:
+                err("CONDITION_TARGET_DRIFT", condition["id"], "SVG condition target differs from the declared target")
+    legend_items: List[Tuple[int, ET.Element]] = []
+    for group_id, group in groups.items():
+        match = re.fullmatch(r"legend-item-(\d+)", group_id)
+        if match and group.get("data-encoding-kind"):
+            legend_items.append((int(match.group(1)), group))
+    legend_items.sort(key=lambda item: item[0])
+    expected_entries = used_legend_entries(model)
+    for index, entry in enumerate(expected_entries):
+        if index >= len(legend_items):
+            err("LEGEND_ENTRY_MISSING", entry["label"], "Generated legend entry is absent from the delivered SVG")
+            continue
+        item = legend_items[index][1]
+        if item.get("data-encoding-kind") != entry["kind"] or item.get("data-encoding-key", "") != entry.get("key", ""):
+            err("LEGEND_ENTRY_MISMATCH", entry["label"], "Legend entry encoding kind/key differs from the model-derived mapping")
+        check_label(item.get("id", "") + "-text", entry["label"], "legend:" + entry["label"])
+    if len(legend_items) > len(expected_entries):
+        err("LEGEND_ENTRY_UNEXPECTED", "legend", "SVG has %d legend entries but the current model generates %d; remove stale legend content" % (len(legend_items), len(expected_entries)))
+    for group_id in groups:
+        if group_id in expected_groups or group_id in REQUIRED_SVG_LAYERS or group_id.startswith("legend-item-"):
+            continue
+        if group_id.startswith(SVG_ELEMENT_PREFIXES):
+            err("SVG_UNDECLARED_ELEMENT_GROUP", group_id, "SVG contains a scientific element group absent from the current model; remove stale topology or rebuild from the reviewed model")
+    facts["counts"] = {"svg_ids": len(ids), "editable_groups": len(groups),
+                       "model_components": len(model["components"]),
+                       "model_connections": len(model["connections"]),
+                       "model_conditions": len(model["conditions"]),
+                       "legend_entries_expected": len(used_legend_entries(model))}
+    return errors, warnings, facts
+
+
+def audit_svg_command(args: argparse.Namespace) -> int:
+    spec, svg_path = Path(args.model).resolve(), Path(args.svg).resolve()
+    model = read_json(spec)
+    svg_bytes = svg_path.read_bytes()
+    source_root = Path(args.source_root).resolve() if args.source_root else spec.parent
+    model_audit = validate_model(model, spec, source_root, args.verify_quotes)
+    required_keys = {"figure", "sources", "panels", "stages", "containers", "components",
+                     "connections", "conditions", "issues", "legend"}
+    if required_keys <= set(model):
+        errors, warnings, facts = audit_svg_payload(model, svg_bytes)
+    else:
+        errors, warnings = [], [{"code": "SVG_AUDIT_SKIPPED_INVALID_MODEL", "path": str(spec),
+                                 "message": "Model lacks required top-level collections; fix the reported schema errors before SVG/model comparison"}]
+        facts = {"scientific_correctness_certified": False}
+    if model_audit["errors"]:
+        warnings.append({"code": "SVG_RENDER_COMPARE_SKIPPED", "path": str(spec),
+                         "message": "Model validation failed; deterministic re-render comparison was not attempted"})
+    else:
+        payload, _ = build_svg(model, model_audit["context"], model_audit["ledger"],
+                               model_audit["model_canonical_sha256"], model_audit["schema_sha256"])
+        matches = payload == svg_bytes
+        facts["regeneration"] = {"matches_current_model_render": matches,
+                                 "regenerated_sha256": sha256_bytes(payload),
+                                 "delivered_sha256": sha256_bytes(svg_bytes)}
+        if not matches:
+            warnings.append({"code": "SVG_DIFFERS_FROM_REGENERATED", "path": str(svg_path),
+                             "message": "SVG bytes differ from a fresh deterministic render; a reviewed svg-edit can explain this, but any scientific drift reported above must be resolved"})
+    all_errors = list(model_audit["errors"]) + errors
+    all_warnings = list(model_audit["warnings"]) + warnings
+    if args.strict and all_warnings:
+        all_errors.extend(dict(item, code="STRICT_" + item["code"]) for item in all_warnings)
+    report = {"status": "failed" if all_errors else ("passed_with_warnings" if all_warnings else "passed"),
+              "tool": "apparatus_tool.py audit-svg", "tool_version": TOOL_VERSION,
+              "model": str(spec), "svg": str(svg_path),
+              "model_validation_status": "failed" if model_audit["errors"] else "passed",
+              "errors": all_errors, "warnings": all_warnings, "facts": facts,
+              "scientific_correctness_certified": False}
+    if args.report:
+        atomic_write(Path(args.report).resolve(), json_bytes(report))
+    print_problems({"errors": all_errors, "warnings": all_warnings})
+    print(json.dumps({"status": report["status"], "errors": len(all_errors), "warnings": len(all_warnings),
+                      "scientific_correctness_certified": False}, ensure_ascii=False))
+    return 2 if all_errors else 0
+
+
 def require_before(operation: Dict[str, Any], actual: Any, path: str) -> None:
     if "before" not in operation or operation["before"] != actual:
         raise CommandError("%s before-state mismatch: expected %r, actual %r; re-read the current model" % (path, operation.get("before", "<missing>"), actual), 2, "specification", "BEFORE_MISMATCH")
@@ -1204,6 +1621,76 @@ def contract_fields(contract: Any) -> List[str]:
     return [key for key in contract if key not in metadata]
 
 
+CONTRACT_SCHEMA_MARKERS = {"type", "properties", "required", "items", "enum", "const",
+                           "minimum", "maximum", "exclusiveMinimum", "minItems", "maxItems",
+                           "uniqueItems", "additionalProperties", "minLength", "pattern",
+                           "allOf", "anyOf", "oneOf", "if", "then", "else", "$ref"}
+CONTRACT_SCHEMA_ANNOTATIONS = {"$schema", "$id", "$comment", "title", "description", "default",
+                               "examples", "deprecated", "readOnly", "writeOnly", "format",
+                               "contentEncoding", "contentMediaType", "$defs", "definitions",
+                               "name", "field", "key"}
+
+
+def check_contract_schema_keywords(schema: Any, path: str, root: Dict[str, Any]) -> None:
+    """Reject unsupported validation keywords instead of silently ignoring them."""
+    if not isinstance(schema, dict):
+        return
+    unsupported = sorted(set(schema) - CONTRACT_SCHEMA_MARKERS - CONTRACT_SCHEMA_ANNOTATIONS)
+    if unsupported:
+        raise CommandError("%s: unsupported output_contract schema keyword(s): %s; validate these manually or simplify the contract descriptor" % (path, ", ".join(unsupported)),
+                           2, "contract_issue", "CONTRACT_SCHEMA_UNSUPPORTED")
+    for key in ("properties", "$defs", "definitions"):
+        children = schema.get(key)
+        if isinstance(children, dict):
+            for name, child in children.items():
+                check_contract_schema_keywords(child, path + "." + key + "." + str(name), root)
+    for key in ("items", "if", "then", "else", "not"):
+        if key in schema:
+            check_contract_schema_keywords(schema[key], path + "." + key, root)
+    for key in ("allOf", "anyOf", "oneOf"):
+        for index, child in enumerate(schema.get(key, []) if isinstance(schema.get(key), list) else []):
+            check_contract_schema_keywords(child, "%s.%s[%d]" % (path, key, index), root)
+
+
+def result_contract_value_errors(result: Dict[str, Any], contract: Any) -> List[Dict[str, str]]:
+    """Validate contract field values with the same local JSON Schema subset.
+
+    Legacy field maps/lists keep their historical presence-only behaviour unless a
+    descriptor actually uses schema keywords. Root-level additionalProperties is
+    not applied to the Skill's own run-record keys; nested contract objects are
+    fully checked, including required fields, types, enum/const, bounds and items.
+    """
+    descriptors: Dict[str, Any] = {}
+    schema_root: Dict[str, Any] = contract if isinstance(contract, dict) else {}
+    if isinstance(contract, dict):
+        full_schema = any(key in contract for key in CONTRACT_SCHEMA_MARKERS)
+        if full_schema:
+            check_contract_schema_keywords(contract, "output_contract", schema_root)
+        if full_schema:
+            raw = contract.get("properties", contract.get("fields", {}))
+        else:
+            raw = contract.get("properties", contract.get("fields", contract))
+        if isinstance(raw, dict):
+            descriptors = raw
+    elif isinstance(contract, list):
+        for item in contract:
+            if isinstance(item, dict):
+                name = item.get("name") or item.get("field") or item.get("key")
+                if isinstance(name, str):
+                    descriptors[name] = item
+    errors: List[Dict[str, str]] = []
+    for field, descriptor in descriptors.items():
+        if field not in result or not isinstance(descriptor, dict):
+            continue
+        if not (set(descriptor) & CONTRACT_SCHEMA_MARKERS):
+            continue  # legacy descriptive hint, not a schema
+        check_contract_schema_keywords(descriptor, "output_contract." + field, schema_root)
+        root = schema_root if "$defs" in schema_root or "definitions" in schema_root else descriptor
+        for item in schema_errors(result[field], descriptor, root, "result." + field):
+            errors.append({"code": "CONTRACT_" + item["code"], "path": item["path"], "message": item["message"]})
+    return errors
+
+
 def contract_descriptors(contract: Any) -> Dict[str, Any]:
     if not isinstance(contract, dict): return {}
     if isinstance(contract.get("properties"), dict): return contract["properties"]
@@ -1272,6 +1759,7 @@ def check_result_command(args: argparse.Namespace) -> int:
     fields = contract_fields(case.get("output_contract"))
     for field in fields:
         if field not in result: err("CONTRACT_FIELD_MISSING", field, "Original output_contract field was dropped")
+    errors.extend(result_contract_value_errors(result, case.get("output_contract")))
     if result.get("status") not in {"complete", "completed", "partial", "failed"}: err("RESULT_STATUS", "status", "Use complete/completed/partial/failed")
     if "sources" not in result or not isinstance(result["sources"], list): err("SOURCES_REQUIRED", "sources", "Actual source records array required")
     uncertainty_key = "uncertainties" if "uncertainties" in result else "uncertainty"
@@ -1306,7 +1794,24 @@ def check_result_command(args: argparse.Namespace) -> int:
     if "artifacts" in result:
         if not isinstance(result["artifacts"], dict): err("ARTIFACTS_TYPE", "artifacts", "Artifacts must be an object")
         else: check_artifact(result["artifacts"], "artifacts")
-    report = {"valid": not errors, "case_id": expected, "output_contract_fields": fields, "status": result.get("status"), "errors": errors, "scientific_correctness_certified": False}
+    for item in args.require:
+        candidate = Path(item)
+        resolved = (output_root / candidate).resolve()
+        inside = not candidate.is_absolute() and ".." not in candidate.parts
+        if inside:
+            try:
+                resolved.relative_to(output_root)
+            except ValueError:
+                inside = False
+        if not inside:
+            err("REQUIRED_ARTIFACT_PATH_INVALID", item, "--require needs a relative path inside output-root; absolute paths and parent traversal are rejected")
+        elif not resolved.is_file():
+            err("REQUIRED_ARTIFACT_MISSING", item, "Required final artifact does not exist: " + str(resolved))
+        elif resolved.stat().st_size == 0:
+            err("REQUIRED_ARTIFACT_EMPTY", item, "Required final artifact is empty: " + str(resolved))
+    report = {"valid": not errors, "case_id": expected, "output_contract_fields": fields, "required_artifacts": args.require,
+              "contract_value_checks": "local JSON Schema subset on schema-shaped descriptors; legacy descriptive hints are presence-only",
+              "status": result.get("status"), "errors": errors, "scientific_correctness_certified": False}
     if args.report: atomic_write(Path(args.report).resolve(), json_bytes(report))
     if errors:
         for item in errors: print("ERROR %s %s: %s" % (item["code"], item["path"], item["message"]), file=sys.stderr)
@@ -1324,12 +1829,19 @@ def make_parser() -> argparse.ArgumentParser:
     validate.add_argument("--spec", required=True); validate.add_argument("--source-root"); validate.add_argument("--verify-quotes", action="store_true"); validate.add_argument("--strict", action="store_true"); validate.add_argument("--audit"); validate.set_defaults(handler=validate_command)
     render = commands.add_parser("render", help="Render deterministic native layered SVG and provenance audit")
     render.add_argument("--spec", required=True); render.add_argument("--source-root"); render.add_argument("--verify-quotes", action="store_true"); render.add_argument("--strict", action="store_true"); render.add_argument("--output", required=True); render.add_argument("--audit", required=True); render.set_defaults(handler=render_command)
+    audit_svg = commands.add_parser("audit-svg", help="Independently audit a delivered SVG against its source-bound model")
+    audit_svg.add_argument("--model", required=True); audit_svg.add_argument("--svg", required=True)
+    audit_svg.add_argument("--source-root"); audit_svg.add_argument("--verify-quotes", action="store_true")
+    audit_svg.add_argument("--strict", action="store_true"); audit_svg.add_argument("--report")
+    audit_svg.set_defaults(handler=audit_svg_command)
     edit = commands.add_parser("edit", help="Apply checked ID-addressed model operations and append version ledger")
     edit.add_argument("--model", required=True); edit.add_argument("--operations", required=True); edit.add_argument("--output", required=True); edit.add_argument("--record", required=True); edit.add_argument("--source-root"); edit.add_argument("--verify-quotes", action="store_true"); edit.add_argument("--strict", action="store_true"); edit.set_defaults(handler=edit_command)
     svg_edit = commands.add_parser("svg-edit", help="Edit simple SVG text/style by stable ID with original-copy and record")
     svg_edit.add_argument("--svg", required=True); svg_edit.add_argument("--operations", required=True); svg_edit.add_argument("--output", required=True); svg_edit.add_argument("--original-copy", required=True); svg_edit.add_argument("--record", required=True); svg_edit.add_argument("--case-id", required=True); svg_edit.add_argument("--source-root"); svg_edit.add_argument("--verify-quotes", action="store_true"); svg_edit.set_defaults(handler=svg_edit_command)
     result = commands.add_parser("check-result", help="Check case ID, every original contract field, run records and artifacts")
-    result.add_argument("--case", required=True); result.add_argument("--result", required=True); result.add_argument("--output-root"); result.add_argument("--report"); result.set_defaults(handler=check_result_command)
+    result.add_argument("--case", required=True); result.add_argument("--result", required=True); result.add_argument("--output-root"); result.add_argument("--report")
+    result.add_argument("--require", action="append", default=[], help="Relative required final artifact inside output-root; repeatable")
+    result.set_defaults(handler=check_result_command)
     return parser
 
 

@@ -31,6 +31,7 @@
         "error_bar_width_pt": {"$ref": "#/$defs/positiveNumber"},
         "marker_size_pt": {"$ref": "#/$defs/positiveNumber"},
         "minimum_line_width_pt": {"$ref": "#/$defs/positiveNumber"},
+        "minimum_font_size_pt": {"$ref": "#/$defs/nonnegativeNumber", "default": 6},
         "grid_color": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"},
         "text_color": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"}
       }

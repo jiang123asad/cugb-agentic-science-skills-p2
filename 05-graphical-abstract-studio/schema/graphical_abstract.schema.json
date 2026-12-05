@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "graphical_abstract.schema.json",
   "title": "Source-bound single-page graphical abstract specification",
-  "description": "Local, network-free schema for one graphical abstract with an explicit problem-method-result-conclusion reading sequence, one primary finding, sourced entities/relations/quantitative callouts, exact legend mappings, and provenance. Presentation coordinates are layout choices, not scientific data.",
+  "description": "Local, network-free schema for one graphical abstract with an explicit problem-method-result-conclusion reading sequence, one primary finding, sourced entities/relations/quantitative callouts, conclusion-to-evidence traces, exact declared bar/axis mappings, legend mappings, and reproducible provenance. Presentation coordinates and axis lengths are layout choices, not scientific data.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -17,7 +17,7 @@
     "callouts"
   ],
   "properties": {
-    "schema_version": {"const": "1.0"},
+    "schema_version": {"const": "1.1"},
     "synthetic_example": {
       "type": "boolean",
       "description": "True only for invented interface fixtures; never set this to make an official case pass."
@@ -49,6 +49,18 @@
       "minItems": 4,
       "maxItems": 4,
       "items": {"$ref": "#/$defs/section"}
+    },
+    "conclusion_links": {
+      "type": "array",
+      "maxItems": 24,
+      "items": {"$ref": "#/$defs/conclusion_link"},
+      "description": "Optional but strongly recommended evidence chain: which declared result/method entity or callout supports, qualifies, or limits each conclusion-section element. Thin dashed grey traces and the audit's conclusion_trace map make the chain visible and checkable."
+    },
+    "encodings": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {"$ref": "#/$defs/encoding"},
+      "description": "Optional declared visual encoding (currently horizontal bars) that maps each sourced numeric value to a length inside a labelled axis. Lengths come only from the declared numbers; nothing is computed, rounded, or inferred from the source."
     },
     "entities": {
       "type": "array",
@@ -211,6 +223,64 @@
           "minLength": 1,
           "maxLength": 180
         },
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "conclusion_link": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "from", "to", "kind", "evidence"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "from": {"$ref": "#/$defs/id"},
+        "to": {"$ref": "#/$defs/id"},
+        "kind": {
+          "enum": ["supports", "qualifies", "limits"],
+          "description": "Evidence-chain semantics only: from is the declared entity/callout that supports, qualifies, or limits the to conclusion-section entity/callout. Never a new scientific causal relation."
+        },
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "encoding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "section_id", "title", "style", "items", "scale", "evidence"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "section_id": {"$ref": "#/$defs/id"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 80},
+        "style": {"enum": ["bar"], "description": "Native horizontal bars; every item is separately labelled with its exact declared value and unit."},
+        "items": {
+          "type": "array", "minItems": 2, "maxItems": 6,
+          "items": {"$ref": "#/$defs/encoding_item"}
+        },
+        "scale": {"$ref": "#/$defs/encoding_scale"},
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "encoding_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "value", "unit", "evidence"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "label": {"type": "string", "minLength": 1, "maxLength": 60},
+        "value": {
+          "type": "string", "minLength": 1, "maxLength": 24,
+          "description": "Exact displayed numeric string. It must parse as one finite decimal for proportional length; the original string is shown verbatim."
+        },
+        "unit": {"type": "string", "minLength": 1, "maxLength": 24},
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "encoding_scale": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min", "max", "unit", "evidence"],
+      "properties": {
+        "min": {"type": "string", "minLength": 1, "maxLength": 24, "description": "Exact displayed finite decimal axis minimum; never rounded by the renderer."},
+        "max": {"type": "string", "minLength": 1, "maxLength": 24, "description": "Exact displayed finite decimal axis maximum; must be greater than min."},
+        "unit": {"type": "string", "minLength": 1, "maxLength": 24},
         "evidence": {"$ref": "#/$defs/evidence"}
       }
     },
